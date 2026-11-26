@@ -29,6 +29,46 @@ from racecar_core import Racecar
 import racecar_utils as rc_utils
 
 
+def _read_proc_text(path: str) -> str:
+    """Returns the lower-cased text of a /proc file, or "" if it cannot be read."""
+    try:
+        with open(path) as f:
+            return f.read().lower()
+    except OSError:
+        return ""
+
+
+def _is_wsl2() -> bool:
+    """
+    True on WSL2 only. WSL1 also reports "Microsoft" in /proc/version, but it shares
+    localhost with Windows, so it must use 127.0.0.1 like native Linux. A WSL2 kernel
+    release ends in "-microsoft-standard-WSL2" ("-microsoft-standard" before 5.10);
+    a WSL1 release looks like "4.4.0-19041-Microsoft". racecar_tool.sh uses the same test.
+    """
+    text = _read_proc_text("/proc/sys/kernel/osrelease") + " " + _read_proc_text(
+        "/proc/version"
+    )
+    return "wsl2" in text or "microsoft-standard" in text
+
+
+def _wsl_networking_mode() -> Optional[str]:
+    """Returns WSL2's networking mode ("nat", "mirrored", ...) or None if unknown."""
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            ["wslinfo", "--networking-mode"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            universal_newlines=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    mode = result.stdout.strip().lower()
+    return mode if result.returncode == 0 and mode else None
+
+
 class RacecarSim(Racecar):
     # Resolve the simulator IP: use RACECAR_SIM_IP env var if set,
     # otherwise auto-detect the WSL2 Windows host gateway, falling back to localhost.
@@ -38,14 +78,8 @@ class RacecarSim(Racecar):
         env_ip = os.environ.get("RACECAR_SIM_IP") or os.environ.get("DRONE_SIM_IP")
         if env_ip:
             return env_ip
-        # Check if we are running in WSL2
-        is_wsl2 = False
-        try:
-            with open("/proc/version") as f:
-                is_wsl2 = "microsoft" in f.read().lower()
-        except OSError:
-            pass
-        if not is_wsl2:
+        # Native Linux, macOS and WSL1 share localhost with the simulator
+        if not _is_wsl2():
             return "127.0.0.1"
         # In WSL2 NAT mode the Windows host is the default gateway
         # (stored little-endian in /proc/net/route).
@@ -65,6 +99,10 @@ class RacecarSim(Racecar):
                         first_octet = int(hex_ip[6:8], 16)
                         second_octet = int(hex_ip[4:6], 16)
                         if first_octet == 172 and 16 <= second_octet <= 31:
+                            # A home/school router can also be in 172.16.0.0/12;
+                            # in mirrored mode it is not the Windows host
+                            if _wsl_networking_mode() == "mirrored":
+                                return "127.0.0.1"
                             return ip  # NAT mode — gateway is the Windows host
                         # Gateway is outside Hyper-V range — likely mirrored mode
                         return "127.0.0.1"
