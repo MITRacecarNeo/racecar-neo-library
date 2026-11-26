@@ -114,6 +114,8 @@ class RacecarSim(Racecar):
     __UNITY_PORT = (__IP, 5065)
     __UNITY_ASYNC_PORT = (__IP, 5064)
     __VERSION = 2
+    # How students update the simulator or this library (racecar-neo-installer)
+    __UPDATE_SCRIPT = "~/racecar-neo-installer/racecar-student/scripts/update.sh"
 
     class Header(IntEnum):
         """
@@ -353,9 +355,18 @@ class RacecarSim(Racecar):
         elif error == self.Error.no_free_car:
             text += "Unable to connect to RacecarSim because every racecar already has a connected Python script."
         elif error == self.Error.python_outdated:
-            text = "racecar_core is out of date and incompatible with RacecarSim. Please update your Python racecar libraries to the newest version."
+            text = (
+                f"racecar_core (protocol {self.__VERSION}) is out of date and incompatible with RacecarSim. "
+                "Update the Python racecar library: run "
+                f"'bash {self.__UPDATE_SCRIPT}' and choose 'library'."
+            )
         elif error == self.Error.racecarsim_outdated:
-            text = "RacecarSim is out of date and incompatible with racecar_core. Please download the newest version of RacecarSim."
+            text = (
+                f"RacecarSim is out of date and incompatible with racecar_core (protocol {self.__VERSION}). "
+                "Close RacecarSim and update it: run "
+                f"'bash {self.__UPDATE_SCRIPT}' and choose 'sim', "
+                "then run it again and choose 'library' so both come from the same release."
+            )
         elif error == self.Error.fragment_mismatch:
             text = "RacecarSim and Python become out of sync while sending a block message."
 
