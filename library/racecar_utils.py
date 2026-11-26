@@ -1263,6 +1263,66 @@ def get_ar_markers(
     return markers
 
 
+def detect_colors(
+    image: NDArray[(Any, Any, 3), np.uint8],
+    colors: list[tuple[tuple[int, int, int], tuple[int, int, int], str]],
+    markers: Optional[list[ARMarker]] = None,
+) -> list[ARMarker]:
+    """
+    Detects the color of the border around each AR marker in an image.
+
+    This is the module-level form used in the course (unit 7.1.5); it calls
+    ARMarker.detect_colors on every marker.
+
+    Args:
+        image: The color image in which the markers appear (BGR, as returned by
+            rc.camera.get_color_image()).
+        colors: The colors the marker borders may be. Each is formatted as
+            (hsv_lower, hsv_upper, color_name). An unnamed (hsv_lower, hsv_upper)
+            pair is also accepted and is named "color <index in colors>".
+        markers: The markers to check, for example from get_ar_markers(image). If
+            None, get_ar_markers(image) is called first (6x6 markers, as in RacecarSim).
+
+    Returns:
+        The markers, each with get_color() set to the name of the color found in the
+        largest area around it ("not detected" if none of the colors was found).
+
+    Example::
+
+        BLUE = ((90, 100, 100), (120, 255, 255), "blue")
+        RED = ((170, 100, 100), (10, 255, 255), "red")
+
+        image = rc.camera.get_color_image()
+        markers = rc_utils.detect_colors(image, [BLUE, RED])
+        for marker in markers:
+            print(marker.get_id(), marker.get_color())
+
+        # Same as:
+        markers = rc_utils.get_ar_markers(image)
+        for marker in markers:
+            marker.detect_colors(image, [BLUE, RED])
+    """
+    assert colors is not None, "colors cannot be None"
+
+    named_colors = []
+    for index, color in enumerate(colors):
+        if len(color) == 3:
+            named_colors.append(tuple(color))
+        elif len(color) == 2:
+            named_colors.append((color[0], color[1], f"color {index}"))
+        else:
+            raise ValueError(
+                f"colors[{index}] must be (hsv_lower, hsv_upper, color_name) or "
+                f"(hsv_lower, hsv_upper), but was {color}."
+            )
+
+    if markers is None:
+        markers = get_ar_markers(image)
+    for marker in markers:
+        marker.detect_colors(image, named_colors)
+    return markers
+
+
 def draw_ar_markers(
     color_image: NDArray[(Any, Any, 3), np.uint8],
     markers: list[ARMarker],
