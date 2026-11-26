@@ -256,7 +256,12 @@ class RacecarSim(Racecar):
             data, _ = self.__socket.recvfrom(8)
             header = int(data[0])
 
-            if header == self.Header.unity_start.value:
+            if header == self.Header.connect.value:
+                # A duplicate reply to one of the connect requests resent while RacecarSim
+                # was busy (a frame longer than 0.25 s). We are already connected: ignore
+                # it, and do not answer it with python_finished.
+                continue
+            elif header == self.Header.unity_start.value:
                 try:
                     self.__in_call = True
                     self.set_update_slow_time()
