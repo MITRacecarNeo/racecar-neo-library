@@ -1,4 +1,7 @@
+import os
 import struct
+import sys
+from typing import Optional
 
 import numpy as np
 import cv2 as cv
@@ -6,6 +9,7 @@ class NDArray:  # stub - no runtime dependency on nptyping
     def __class_getitem__(cls, _): return cls
 
 from display import Display
+import racecar_utils as rc_utils
 
 
 class DisplaySim(Display):
@@ -19,13 +23,35 @@ class DisplaySim(Display):
         self.__racecar = racecar
         self.__matrix = np.zeros((self.__ROWS, self.__COLUMNS), dtype=np.uint8)
         self.__intensity_warned = False
+        self.__has_display: Optional[bool] = None
+
+    def __can_show(self) -> bool:
+        """
+        False when headless, or on Linux/WSL with no X display (DISPLAY unset, as on
+        WSL1 without an X server or over SSH). OpenCV's Qt backend would abort the
+        whole program there, so windows are skipped with a one-time warning instead.
+        """
+        if self._Display__isHeadless:
+            return False
+        if self.__has_display is None:
+            self.__has_display = not (
+                sys.platform.startswith("linux") and not os.environ.get("DISPLAY")
+            )
+            if not self.__has_display:
+                rc_utils.print_warning(
+                    ">> Warning: No display found (DISPLAY is not set), so rc.display "
+                    "windows are skipped and the program keeps running. On Windows, use "
+                    "WSL 2, which provides a display; on WSL 1, start XLaunch (display 42) "
+                    "and run 'export DISPLAY=localhost:42.0'."
+                )
+        return self.__has_display
 
     def create_window(self) -> None:
-        if not self._Display__isHeadless:
+        if self.__can_show():
             cv.namedWindow(self.__WINDOW_NAME, cv.WINDOW_NORMAL)
 
     def show_color_image(self, image: NDArray) -> None:
-        if not self._Display__isHeadless:
+        if self.__can_show():
             cv.imshow(self.__WINDOW_NAME, image)
             cv.waitKey(1)
 

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "racecar-neo"
+version = "1.0.0"
+description = "Library for RACECAR Neo physical and simulated autonomous racecar platforms"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.26.2,<3",
+    "opencv-python>=4.8.1.78,<6",
+    "matplotlib>=3.8.4,<4",
+    "pandas>=2.0.3,<4",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "tomli; python_version < '3.11'"]
+
+# Install with `pip install -e .` (editable). The modules stay in library/, as with the
+# installer's racecar_student.pth: create_racecar() adds library/simulation or library/real
+# next to racecar_core.py, and telemetry logs go to ../labs/logs.
+[tool.setuptools]
+package-dir = {"" = "library"}
+py-modules = [
+    "camera",
+    "controller",
+    "display",
+    "drive",
+    "led",
+    "lidar",
+    "nav",
+    "physics",
+    "racecar_core",
+    "racecar_utils",
+    "slam",
+    "telemetry",
+    "vision",
+]
+
+# A deprecation raised from the library's own modules fails the tests, so a removal in a new
+# numpy, OpenCV or Python release shows up in CI before students hit it.
+[tool.pytest.ini_options]
+filterwarnings = [
+    "error::DeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|nav|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::PendingDeprecationWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|nav|physics|slam|telemetry|vision)(_sim|_real)?$",
+    "error::FutureWarning:(racecar_core|racecar_utils|camera|controller|display|drive|led|lidar|nav|physics|slam|telemetry|vision)(_sim|_real)?$",
+]

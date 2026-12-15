@@ -108,6 +108,12 @@ class Racecar(abc.ABC):
             The number of seconds between the start of the previous frame and
             the start of the current frame.
 
+        Note:
+            This is a per-frame value: it is read once per frame and cached, so every
+            call during the same frame (in update, update_slow or a helper function)
+            returns the same value. It is not the time since get_delta_time was last
+            called, and calling it more than once per frame is safe.
+
         Example::
 
             # Increases counter by the number of seconds elapsed in the previous frame

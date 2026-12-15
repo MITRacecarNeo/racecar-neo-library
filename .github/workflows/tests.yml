@@ -1,0 +1,45 @@
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Every interpreter comes from uv (python-build-standalone builds), not from the runner image.
+# setup-python only offers the versions built for each image (none for 3.9 or 3.10 on
+# ubuntu-26.04), and pinned images such as macos-14 are retired over time. uv installs any
+# CPython from 3.9 on any runner, so the jobs can stay on the -latest images.
+# The library is still installed with pip, as students install it.
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v10.4.0
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
+      - run: uv venv --seed --managed-python --python ${{ matrix.python }} .venv
+      - run: .venv/bin/python -m pip install -e ".[test]"
+      - run: .venv/bin/python -m pip list
+      - run: .venv/bin/python -m pytest -rs tests
+
+  # The package versions that existing student installs (Python 3.9) have used since 2023
+  legacy-pins:
+    name: pytest (ubuntu-latest, Python 3.9, numpy 1.26 / OpenCV 4.8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1
+      - run: uv venv --seed --managed-python --python 3.9 .venv
+      - run: >-
+          .venv/bin/python -m pip install numpy==1.26.2 opencv-python==4.8.1.78
+          matplotlib==3.8.4 pandas==2.0.3 pytest tomli
+      - run: .venv/bin/python -m pip install --no-deps -e .
+      - run: .venv/bin/python -m pytest -rs tests
