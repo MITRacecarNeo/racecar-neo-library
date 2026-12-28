@@ -1,0 +1,170 @@
+"""An error in the user's program stops the car: a real program process against a test gamepad."""
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+rclpy = pytest.importorskip("rclpy")
+from ackermann_msgs.msg import AckermannDriveStamped  # noqa: E402
+from sensor_msgs.msg import Joy  # noqa: E402
+
+LIBRARY = Path(__file__).resolve().parent.parent / "library"
+BACK, START = 6, 7
+SPEED = 0.125  # 0.5 at the default max speed of 0.25
+
+PROGRAM = """
+import sys, time
+import racecar_core
+
+rc = racecar_core.create_racecar(False)
+mode, runs, began = sys.argv[1], 0, 0.0
+
+def fail(where):
+    if mode == where and runs == 1:
+        raise RuntimeError("test error in " + where)
+
+def start():
+    global runs, began
+    runs, began = runs + 1, time.monotonic()
+    rc.drive.set_speed_angle(0.5, 0.2)
+    fail("start")
+
+def update():
+    rc.drive.set_speed_angle(0.5, 0.2)
+    if time.monotonic() - began > 0.6:
+        fail("update")
+        if mode == "exit":
+            sys.exit()
+
+def update_slow():
+    if time.monotonic() - began > 0.6:
+        fail("update_slow")
+
+rc.set_start_update(start, update, update_slow)
+rc.set_update_slow_time(0.1)
+rc.go()
+"""
+
+
+class Car:
+    """The program's process, a gamepad on /joy, and what the program sends on /drive."""
+
+    def __init__(self, mode, folder):
+        program = folder / "program.py"
+        program.write_text(PROGRAM)
+        self.log = folder / "out.txt"
+        self.node = rclpy.create_node("test_gamepad")
+        self.joy = self.node.create_publisher(Joy, "/joy", 1)
+        self.sent = []
+        self.node.create_subscription(AckermannDriveStamped, "/drive", self.on_drive, 10)
+        self.held = set()
+        self.node.create_timer(0.02, self.send)
+        with open(self.log, "w") as out:
+            self.program = subprocess.Popen(
+                [sys.executable, str(program), mode, "-h"],
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                cwd=folder,
+            )
+
+    def on_drive(self, message):
+        self.sent.append((time.monotonic(), round(message.drive.speed, 4)))
+
+    def send(self):
+        message = Joy()
+        message.axes = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        message.buttons = [int(i in self.held) for i in range(12)]
+        self.joy.publish(message)
+
+    def spin(self, seconds):
+        self.wait(lambda: False, seconds)
+
+    def wait(self, check, seconds=15.0):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+            if check():
+                return True
+        return False
+
+    def press(self, *buttons):
+        for button in buttons:
+            self.held.add(button)
+            self.spin(0.15)
+        self.held.clear()
+        self.spin(0.15)
+
+    def speeds(self, seconds):
+        self.sent.clear()
+        self.spin(seconds)
+        return {speed for _, speed in self.sent}
+
+    def output(self):
+        return self.log.read_text()
+
+    def close(self):
+        if self.program.poll() is None:
+            self.program.kill()
+        self.program.wait(5)
+        self.node.destroy_node()
+
+
+@pytest.fixture
+def car(monkeypatch, tmp_path):
+    # The program inherits these: away from a running car, with its own drive lease.
+    monkeypatch.setenv("ROS_DOMAIN_ID", "96")
+    monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
+    monkeypatch.setenv("RACECAR_DRIVE_LEASE_DIR", str(tmp_path))
+    monkeypatch.setenv("PYTHONUNBUFFERED", "1")
+    monkeypatch.setenv("PYTHONPATH", str(LIBRARY), prepend=os.pathsep)
+    rclpy.init()
+    cars = []
+
+    def make(mode):
+        cars.append(Car(mode, tmp_path))
+        assert cars[0].wait(lambda: cars[0].sent), cars[0].output()
+        return cars[0]
+
+    yield make
+    for made in cars:
+        made.close()
+    rclpy.try_shutdown()
+
+
+@pytest.mark.parametrize("where", ["start", "update", "update_slow"])
+def test_an_error_stops_the_car_and_start_runs_it_again(car, where):
+    c = car(where)
+    c.press(START)
+    assert c.wait(lambda: "Press START to run it again" in c.output())
+    c.spin(0.2)
+    assert c.speeds(1.0) == {0.0}
+    assert c.output().count("Traceback") == 1 and "test error in " + where in c.output()
+    assert c.program.poll() is None
+
+    c.press(START)
+    c.spin(0.9)  # past the time of the first error
+    assert c.speeds(0.6) == {SPEED}
+    c.press(BACK, START)
+    assert c.wait(lambda: c.program.poll() is not None, 5)
+
+
+def test_exit_in_the_program_ends_it(car):
+    c = car("exit")
+    c.press(START)
+    assert c.wait(lambda: c.program.poll() is not None, 8)
+    c.spin(0.2)
+    assert c.speeds(0.3) == set()  # nothing sent: the car stops on its command timeout
+    assert c.output().count("Goodbye!") == 1
+
+
+def test_a_program_without_errors_is_unchanged(car):
+    c = car("none")
+    c.press(START)
+    c.spin(0.9)
+    assert c.speeds(0.5) == {SPEED}
+    c.press(BACK)
+    assert c.speeds(0.5) == {0.0}

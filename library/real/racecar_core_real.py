@@ -12,6 +12,7 @@ File Description: Contains the Racecar class, the top level of the racecar_core 
 # General
 from datetime import datetime
 import threading
+import traceback
 from typing import Callable, Optional
 
 # ROS2
@@ -31,6 +32,7 @@ import telemetry_real
 import vision_real
 
 from racecar_core import Racecar
+import racecar_utils as rc_utils
 
 
 class RacecarReal(Racecar):
@@ -195,7 +197,11 @@ class RacecarReal(Racecar):
             )
         else:
             print(">> Entering user program mode")
-            self.__user_start()
+            try:
+                self.__user_start()
+            except (Exception, SystemExit) as error:
+                self.__handle_error(error)
+                return
             self.__cur_update = self.__user_update
             self.__cur_update_slow = self.__user_update_slow
 
@@ -217,23 +223,54 @@ class RacecarReal(Racecar):
         self.nav._stop()
         self.__running = False
 
+    def __handle_error(self, error):
+        """
+        Handles an error in the user's program: stops the car, shows the error,
+        and enters default drive mode. exit() in the program exits it.
+
+        Without this the run thread would end while the drive timer kept
+        sending the last speed.
+        """
+        self.__cur_update = self.__noop_update
+        self.__cur_update_slow = None
+        self.drive.stop()
+        if isinstance(error, SystemExit):
+            self.__handle_exit()
+            return
+        traceback.print_exception(error)
+        rc_utils.print_error(
+            ">> Your program stopped because of the error above. "
+            "Press START to run it again, or BACK + START to exit."
+        )
+        self.__handle_back()
+
+    def __run_frame(self):
+        """
+        Calls the current update and update_modules, and update_slow when due.
+        """
+        self.__cur_update()
+        self.__update_modules()
+
+        # Use a counter to decide when we need to call update_slow
+        update_slow = self.__cur_update_slow
+        if update_slow is not None:
+            self.__cur_update_counter -= 1
+            if self.__cur_update_counter <= 0:
+                update_slow()
+                self.__cur_update_counter = self.__max_update_counter
+
     def __run(self):
         """
-        Calls the current update and update_modules once per frame.
+        Runs one frame at a time until the program exits.
         """
         rate = self.__rate_node.create_rate(self.__FRAME_RATE)
         while True:
             self.__last_frame_time = self.__cur_frame_time
             self.__cur_frame_time = datetime.now()
-            self.__cur_update()
-            self.__update_modules()
-
-            # Use a counter to decide when we need to call update_slow
-            if self.__cur_update_slow is not None:
-                self.__cur_update_counter -= 1
-                if self.__cur_update_counter <= 0:
-                    self.__cur_update_slow()
-                    self.__cur_update_counter = self.__max_update_counter
+            try:
+                self.__run_frame()
+            except (Exception, SystemExit) as error:
+                self.__handle_error(error)
 
             rate.sleep()
 
