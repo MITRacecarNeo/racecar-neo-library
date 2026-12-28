@@ -1,5 +1,6 @@
 """Inputs that raised an error, or changed the caller's image, in racecar_utils."""
 
+import cv2 as cv
 import numpy as np
 import pytest
 
@@ -55,3 +56,29 @@ def test_the_area_without_a_contour_is_zero():
     assert rc_utils.get_contour_area(None) == 0
     square = np.array([[[0, 0]], [[10, 0]], [[10, 10]], [[0, 10]]], np.int32)
     assert rc_utils.get_contour_area(square) == 100
+
+
+def marker_image(marker_type, marker_id):
+    draw = getattr(cv.aruco, "generateImageMarker", None) or cv.aruco.drawMarker
+    image = np.full((400, 400, 3), 255, np.uint8)
+    cv.rectangle(image, (110, 110), (289, 289), (255, 0, 0), 20)
+    pattern = draw(cv.aruco.getPredefinedDictionary(marker_type), marker_id, 120)
+    image[140:260, 140:260] = pattern[:, :, np.newaxis]
+    return image
+
+
+@pytest.mark.parametrize("marker_type", [cv.aruco.DICT_6X6_250, cv.aruco.DICT_5X5_250])
+def test_ar_markers_are_found_colored_and_drawn(marker_type):
+    image = marker_image(marker_type, 7)
+    colors = [((40, 100, 100), (80, 255, 255), "green"), ((90, 100, 100), (130, 255, 255), "blue")]
+    (marker,) = rc_utils.get_ar_markers(image, colors, marker_type)
+    assert marker.get_id() == 7
+    assert marker.get_color() == "blue"
+    assert np.allclose(marker.get_corners(), [[140, 140], [140, 259], [259, 259], [259, 140]], atol=2)
+    before = image.copy()
+    rc_utils.draw_ar_markers(image, [marker])
+    assert (image != before).any()
+
+
+def test_an_image_without_ar_markers():
+    assert rc_utils.get_ar_markers(np.full((100, 100, 3), 255, np.uint8)) == []

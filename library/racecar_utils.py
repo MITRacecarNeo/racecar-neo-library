@@ -1247,10 +1247,13 @@ def get_ar_markers(
     """
     # Use ArUco to find the raw corner and id information
     dictionary = cv.aruco.getPredefinedDictionary(marker_type)
-    params = cv.aruco.DetectorParameters()
-
-    detector = cv.aruco.ArucoDetector(dictionary, params)
-    corners, ids, _ = detector.detectMarkers(color_image)
+    if hasattr(cv.aruco, "ArucoDetector"):
+        detector = cv.aruco.ArucoDetector(dictionary, cv.aruco.DetectorParameters())
+        corners, ids, _ = detector.detectMarkers(color_image)
+    else:  # OpenCV before 4.7, as on the car
+        corners, ids, _ = cv.aruco.detectMarkers(
+            color_image, dictionary, parameters=cv.aruco.DetectorParameters_create()
+        )
 
     # Create an ARMarker object for each detected marker
     markers: list[ARMarker] = []
