@@ -17,6 +17,7 @@ from typing import Callable, Optional
 
 # ROS2
 import rclpy as ros2
+from rclpy.exceptions import ROSInterruptException
 
 # racecar_core modules
 import camera_real
@@ -140,8 +141,15 @@ class RacecarReal(Racecar):
                 self.__executor.spin_once()
             except KeyboardInterrupt:
                 break
+        self.__cur_update = self.__noop_update
+        self.__cur_update_slow = None
         self.nav._stop()
-        ros2.shutdown()
+        try:
+            self.telemetry.visualize()
+        except Exception as error:
+            rc_utils.print_warning(f">> Could not save the telemetry graph: {error}")
+        finally:
+            ros2.try_shutdown()  # Ctrl + C has already shut it down
 
     def go_async(self) -> None:
         """
@@ -272,7 +280,10 @@ class RacecarReal(Racecar):
             except (Exception, SystemExit) as error:
                 self.__handle_error(error)
 
-            rate.sleep()
+            try:
+                rate.sleep()
+            except ROSInterruptException:  # the program is exiting
+                return
 
     def __update_modules(self):
         """

@@ -102,7 +102,7 @@ class DisplayReal(Display):
         scroll_period_sec parameter.
         """
         msg = String()
-        msg.data = text
+        msg.data = str(text)  # any other type ends the program inside ROS
         self.__text_pub.publish(msg)
 
     def set_matrix_intensity(self, intensity: float) -> None:

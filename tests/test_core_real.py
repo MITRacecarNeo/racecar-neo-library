@@ -1,6 +1,7 @@
 """An error in the user's program stops the car: a real program process against a test gamepad."""
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -31,10 +32,16 @@ def start():
     global runs, began
     runs, began = runs + 1, time.monotonic()
     rc.drive.set_speed_angle(0.5, 0.2)
+    if mode == "telemetry":
+        rc.display.show_text(5)
+        rc.telemetry.declare_variables("speed", "angle")
+        print("declared")
     fail("start")
 
 def update():
     rc.drive.set_speed_angle(0.5, 0.2)
+    if mode == "telemetry":
+        rc.telemetry.record(0.5, 0.2)
     if time.monotonic() - began > 0.6:
         fail("update")
         if mode == "exit":
@@ -120,7 +127,9 @@ def car(monkeypatch, tmp_path):
     monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
     monkeypatch.setenv("RACECAR_DRIVE_LEASE_DIR", str(tmp_path))
     monkeypatch.setenv("PYTHONUNBUFFERED", "1")
-    monkeypatch.setenv("PYTHONPATH", str(LIBRARY), prepend=os.pathsep)
+    # Logs go to labs/logs beside the library, so the program finds it in tmp_path.
+    (tmp_path / "library").symlink_to(LIBRARY)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "library"), prepend=os.pathsep)
     rclpy.init()
     cars = []
 
@@ -168,3 +177,19 @@ def test_a_program_without_errors_is_unchanged(car):
     assert c.speeds(0.5) == {SPEED}
     c.press(BACK)
     assert c.speeds(0.5) == {0.0}
+
+
+@pytest.mark.parametrize("how", ["buttons", "ctrl_c"])
+def test_the_telemetry_graph_is_saved_when_the_program_ends(car, tmp_path, how):
+    c = car("telemetry")
+    c.press(START)
+    assert c.wait(lambda: "declared" in c.output())  # a number on the dot matrix is fine
+    c.spin(0.5)
+    if how == "buttons":
+        c.press(BACK, START)
+    else:
+        c.program.send_signal(signal.SIGINT)
+    assert c.wait(lambda: c.program.poll() is not None, 10)
+    assert c.program.returncode == 0 and "Traceback" not in c.output(), c.output()
+    graphs = [p for p in (tmp_path / "labs" / "logs").glob("*.png") if p.stat().st_size > 1000]
+    assert len(graphs) == 1

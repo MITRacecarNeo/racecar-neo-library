@@ -625,7 +625,7 @@ def get_contour_area(contour: NDArray) -> float:
         contour: The contour of which to measure the area.
 
     Returns:
-        The number of pixels contained within the contour
+        The number of pixels contained within the contour, or 0 if contour is None.
 
     Example::
 
@@ -638,9 +638,9 @@ def get_contour_area(contour: NDArray) -> float:
         largest_contour = rc_utils.get_largest_contour(contours)
 
         # Find the area of this contour (will evaluate to 0 if no contour was found)
-        area = rc_utils.get_contour_area(contour)
+        area = rc_utils.get_contour_area(largest_contour)
     """
-    return cv.contourArea(contour)
+    return 0.0 if contour is None else cv.contourArea(contour)
 
 
 def pixelate_image(
@@ -835,10 +835,10 @@ def get_closest_pixel(
 
     # Apply a Gaussian blur to reduce noise
     if kernel_size > 1:
-        blurred_image = cv.GaussianBlur(depth_image, (kernel_size, kernel_size), 0)
+        depth_image = cv.GaussianBlur(depth_image, (kernel_size, kernel_size), 0)
 
     # Find the pixel location of the minimum depth
-    (_, _, minLoc, _) = cv.minMaxLoc(blurred_image)
+    (_, _, minLoc, _) = cv.minMaxLoc(depth_image)
 
     # minLoc is formatted as (column, row), so we flip the order
     return minLoc[1], minLoc[0]
@@ -871,8 +871,8 @@ def colormap_depth_image(
         # get the colormapped depth image
         depth_image_colormap = rc_utils.colormap_depth_image(depth_image)
     """
-    # Clip anything above max_depth
-    np.clip(depth_image, None, max_depth, depth_image)
+    # Clip anything above max_depth, without changing the caller's image
+    depth_image = np.minimum(depth_image, max_depth)
 
     # Shift down slightly so that 0 (no data) becomes the "farthest" color
     depth_image = (depth_image - 0.01) % max_depth
@@ -927,6 +927,10 @@ def get_lidar_closest_point(
         # Find the closest distance in the 90 degree window in front of the car
         _, front_distance = rc_utils.get_lidar_closest_point(scan, (315, 45))
     """
+    # Before the first scan arrives there is no data anywhere
+    if len(scan) == 0:
+        return 0.0, 999999.99
+
     # Adjust window angles into the 0 to 360 degree range
     min_angle = window[0] % 360
     max_angle = window[1] % 360
@@ -938,7 +942,8 @@ def get_lidar_closest_point(
         return min_index * 360 / scan.shape[0], samples[min_index]
 
     # Find the indices of the first and last sample in window
-    first_sample: int = round(min_angle * len(scan) / 360)
+    # (an angle just under 360 rounds to the first sample)
+    first_sample: int = round(min_angle * len(scan) / 360) % len(scan)
     last_sample: int = round(max_angle * len(scan) / 360) + 1
 
     # If we pass the 0-360 boundary, we must consider the scan in two pieces
@@ -1002,6 +1007,10 @@ def get_lidar_average_distance(
     assert (
         0 <= window_angle < 360
     ), f"window_angle ({window_angle}) must be in the range 0 to 360, and reasonably should not exceed 20."
+
+    # Before the first scan arrives there is no data anywhere
+    if len(scan) == 0:
+        return 0.0
 
     # Adjust angle into the 0 to 360 degree range
     angle %= 360

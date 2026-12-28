@@ -164,7 +164,9 @@ class Display(abc.ABC):
 
             # Show the lidar scan out to 500 cm with the closest point highlighted
             closest_point = rc_utils.get_lidar_closest_point(lidar_scan)
-            rc.display.show_lidar(lidar_scan, 500, [closest_point])
+            rc.display.show_lidar(
+                lidar_scan, max_range=500, highlighted_samples=[closest_point]
+            )
         """
         assert radius > 0, "radius must be positive."
         assert max_range > 0, "max_range must be positive."
