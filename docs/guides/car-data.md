@@ -83,6 +83,8 @@ The simulator measures a floor from the recording itself. It is named after the 
 | `No answer from ...` | Wait until the car has finished starting, and check the address |
 | `This car's software is too old for this simulator.` | Update the car's driver |
 | `This car needs a newer simulator.` | Update the simulator |
-| `The car is driving. Stop it to start mapping` | Stop the car, then start mapping again |
+| `The car is driving. Stop it to start mapping.` | Stop the car, then start mapping again |
 | `Map name already used on the car` | Type another name |
+| `The downloaded recording is damaged. ...` | Select **Download** again |
+| `The car could not prepare the recording` | Wait a minute, then select **Download** again |
 | `The car's storage is full` | Delete recordings you no longer need on the car |
