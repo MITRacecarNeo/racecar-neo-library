@@ -206,7 +206,7 @@ class RacecarReal(Racecar):
         else:
             print(">> Entering user program mode")
             try:
-                self.__user_start()
+                self.__call_user("start", self.__user_start)
             except (Exception, SystemExit) as error:
                 self.__handle_error(error)
                 return
@@ -252,11 +252,21 @@ class RacecarReal(Racecar):
         )
         self.__handle_back()
 
+    def __call_user(self, name, function):
+        """
+        Calls one of the program's functions; rc.drive stops the car when it runs too long.
+        """
+        self.drive._call_begins(name)
+        try:
+            function()
+        finally:
+            self.drive._call_ends()
+
     def __run_frame(self):
         """
         Calls the current update and update_modules, and update_slow when due.
         """
-        self.__cur_update()
+        self.__call_user("update", self.__cur_update)
         self.__update_modules()
 
         # Use a counter to decide when we need to call update_slow
@@ -264,7 +274,7 @@ class RacecarReal(Racecar):
         if update_slow is not None:
             self.__cur_update_counter -= 1
             if self.__cur_update_counter <= 0:
-                update_slow()
+                self.__call_user("update_slow", update_slow)
                 self.__cur_update_counter = self.__max_update_counter
 
     def __run(self):

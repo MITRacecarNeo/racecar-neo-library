@@ -1,4 +1,4 @@
-"""An error in the user's program stops the car: a real program process against a test gamepad."""
+"""An error or an endless loop in the user's program stops the car: a real program process against a test gamepad."""
 
 import os
 import signal
@@ -30,6 +30,8 @@ def fail(where):
 
 def start():
     global runs, began
+    if mode == "loading":
+        time.sleep(2.0)
     runs, began = runs + 1, time.monotonic()
     rc.drive.set_speed_angle(0.5, 0.2)
     if mode == "telemetry":
@@ -39,6 +41,7 @@ def start():
     fail("start")
 
 def update():
+    global runs
     rc.drive.set_speed_angle(0.5, 0.2)
     if mode == "telemetry":
         rc.telemetry.record(0.5, 0.2)
@@ -46,6 +49,12 @@ def update():
         fail("update")
         if mode == "exit":
             sys.exit()
+        if mode == "stuck" and runs == 1:
+            while True:
+                rc.drive.set_speed_angle(0.5, 0.2)
+        if mode in ("long", "slow") and runs == 1:
+            runs = 2
+            time.sleep(3.0 if mode == "long" else 1.2)
 
 def update_slow():
     if time.monotonic() - began > 0.6:
@@ -168,6 +177,47 @@ def test_exit_in_the_program_ends_it(car):
     c.spin(0.2)
     assert c.speeds(0.3) == set()  # nothing sent: the car stops on its command timeout
     assert c.output().count("Goodbye!") == 1
+
+
+STOPPED = "The car stopped because update() has run for more than 1.5 seconds"
+
+
+def test_an_endless_loop_stops_the_car(car):
+    c = car("stuck")
+    c.press(START)
+    c.sent.clear()
+    assert c.wait(lambda: STOPPED in c.output(), 6)
+    moving = [at for at, speed in c.sent if speed == SPEED]
+    assert 1.5 < moving[-1] - moving[0] < 2.6  # 0.6 s of normal frames, then the limit
+    c.spin(0.2)
+    assert c.speeds(1.0) == {0.0}  # though the loop keeps setting a speed
+    assert c.output().count(STOPPED) == 1
+    c.program.send_signal(signal.SIGINT)
+    assert c.wait(lambda: c.program.poll() is not None, 8)
+
+
+def test_the_car_drives_again_when_a_long_call_returns(car):
+    c = car("long")
+    c.press(START)
+    assert c.wait(lambda: STOPPED in c.output(), 6)
+    c.spin(0.2)
+    assert c.speeds(0.5) == {0.0}
+    c.spin(1.5)
+    assert c.speeds(0.5) == {SPEED}
+
+
+def test_a_slow_frame_keeps_driving(car):
+    c = car("slow")
+    c.press(START)
+    assert c.speeds(2.2) == {SPEED}
+    assert "The car stopped" not in c.output()
+
+
+def test_loading_in_start_says_nothing(car):
+    c = car("loading")
+    c.press(START)
+    assert c.wait(lambda: (c.sent or [(0, 0)])[-1][1] == SPEED, 6)
+    assert "The car stopped" not in c.output()
 
 
 def test_a_program_without_errors_is_unchanged(car):
