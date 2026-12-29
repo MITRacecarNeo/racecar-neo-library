@@ -44,9 +44,9 @@ The **Recordings** panel lists what the car has recorded.
 2. Select **Download** beside the recording. The car prepares the file first, which can take a while for a long recording.
 3. Select **Open**. The simulator leaves the car and opens the recording as a world.
 
-You can also record on the car and open the file later:
+You can also record on the car and open the file later. Before you record, load a saved map in **Mapper** and let the car find its position, so that the recording has a map to build the world from.
 
-1. On the car's home page, under **Tools**, open **Data Capture**. Choose the **Simulator** preset, select **Start**, drive, then select **Stop**.
+1. On the car's home page, under **Tools**, open **Data Capture**. Choose the **Simulator** preset, enter the kind of floor under **Floor** (for example `carpet`), select **Start**, drive, then select **Stop**.
 2. Under **Tools**, open **Data Review** and open the recording. Select the save icon to the right of **Split** to download it as a `.zip` file. Do not unzip it.
 3. In the simulator, select **Map select > Mapped Worlds > Open package** and type the path to the file.
 
@@ -71,7 +71,7 @@ Settings for the selected world:
 | Close open edges | Puts walls where the map ends without one |
 | Floor | How far the car rolls after its speed is set to 0. `Default` is the simulator's own floor |
 
-The simulator measures a floor from the recording itself and usually names it after the recording. To give it enough to measure, include at least two straight stops driving forward and two in reverse: drive straight at a steady speed, release the throttle, and let the car roll to a full stop. A recording without enough stops uses the `Default` floor. Only stopping is measured, not how well the tires grip in turns.
+The simulator measures a floor from the recording itself. It is named after the text in **Floor** on the car's **Data Capture** page, or after the recording if that was left empty. Another recording with the same name gets a number, such as `carpet_2`. The field is empty again for each new recording, and it cannot be filled in after the recording ends. To give it enough to measure, include at least two straight stops driving forward and two in reverse: drive straight at a steady speed of at least 0.5 m/s, release the throttle, and let the car roll to a full stop. A recording without enough stops uses the `Default` floor. Only stopping is measured, not how well the tires grip in turns.
 
 ## Messages
 
