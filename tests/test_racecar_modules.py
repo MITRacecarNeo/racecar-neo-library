@@ -1,5 +1,8 @@
 """The behaviors and questions of racecar_modules, on a car without ROS."""
 
+import ast
+from pathlib import Path
+
 import cv2 as cv
 import numpy as np
 import pytest
@@ -241,3 +244,13 @@ def test_the_program_of_the_docstring_runs(car, monkeypatch):
     for _ in range(150):
         program["update"]()
     assert program["state"] == "Wait" and car.sent == (0, 0)
+
+
+@pytest.mark.parametrize("name", ["racecar_modules.py", "racecar_behaviors.py"])
+def test_runs_on_python_3_9(name):
+    """The student installer uses Python 3.9: no newer syntax, and no zip(strict=)."""
+    source = (Path(modules.__file__).parent / name).read_text()
+    tree = ast.parse(source, feature_version=(3, 9))
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    zips = [n for n in calls if getattr(n.func, "id", "") == "zip"]
+    assert not any(k.arg == "strict" for n in zips for k in n.keywords)

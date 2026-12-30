@@ -408,7 +408,9 @@ def find_markers(frame: np.ndarray, marker_type: str) -> list[dict[str, Any]]:
             gray, dictionary, parameters=cv2.aruco.DetectorParameters_create()
         )
     found = []
-    for quad, marker in zip(corners, [] if ids is None else ids.ravel(), strict=True):
+    numbers = [] if ids is None else ids.ravel()
+    # The student library's copy runs on Python 3.9, whose zip() has no strict.
+    for quad, marker in zip(corners, numbers):  # noqa: B905
         points = quad.reshape(4, 2)
         sides = np.linalg.norm(points - np.roll(points, -1, axis=0), axis=1)
         side = float(max(sides[0] + sides[2], sides[1] + sides[3]) / 2)
