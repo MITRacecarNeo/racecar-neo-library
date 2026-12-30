@@ -90,6 +90,8 @@ class Drive(abc.ABC):
         """
         Returns the maximum speed, from 0.0 to 1.0.
 
+        This is the value the program last set with set_max_speed, or 0.25.
+
         Example::
 
             # Raise the max speed by 0.1
