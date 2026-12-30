@@ -104,6 +104,9 @@ class DriveReal(Drive):
 
         self.__max_speed = max_speed
 
+    def get_max_speed(self) -> float:
+        return self.__max_speed
+
     def holds_car(self) -> bool:
         """Return True while this program holds the car (always without the driver)."""
         return self.__lease is None or self.__lease.held

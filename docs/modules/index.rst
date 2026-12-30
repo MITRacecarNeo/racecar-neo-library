@@ -13,6 +13,7 @@ Modules
    lidar
    nav
    physics
+   racecar_modules
    slam
    telemetry
    utils

@@ -1,0 +1,63 @@
+Racecar Modules
+===============================================
+
+.. code-block:: python
+
+   import racecar_modules as modules
+
+The behaviors and transitions of the car's Modules app
+(``http://<car>:8097``) as functions, for a program made of states. The app's
+Code button writes programs that use them, and you can write one yourself.
+
+A behavior drives: ``line_follow``, ``wall_follow``, ``marker_follow``,
+``car_follow``, ``instruction_follow`` and ``stop``. Call one in each
+``update()``. A question ends a state: ``marker_seen``, ``line_lost``,
+``path_clear``, ``distance_driven`` and the others return True or False.
+
+.. code-block:: python
+
+   import racecar_core
+   import racecar_modules as modules
+
+   rc = racecar_core.create_racecar()
+   state = ""
+
+
+   def start():
+       global state
+       state = "Hallway"
+       modules.restart()
+       rc.drive.set_max_speed(0.25)
+
+
+   def update():
+       global state
+       modules.begin(rc, state)
+
+       if state == "Hallway":
+           modules.wall_follow(speed=0.8)
+           if modules.marker_seen(marker_id=7, size=90, marker_type="5x5"):
+               state = "Wait"
+
+       elif state == "Wait":
+           modules.stop()
+           if modules.time_passed(3):
+               state = "Hallway"
+
+
+   if __name__ == "__main__":
+       rc.set_start_update(start, update)
+       rc.go()
+
+- ``begin`` comes first in ``update()``. It notices a new state by its name.
+  Where a state goes back to itself, call ``restart``.
+- The car waits for anything closer than 0.5 m in its path. Change this with
+  ``set_safety_stop``.
+- A sensor that stops sending is not noticed: the last picture or scan stays in
+  use.
+- Markers are 5x5 on the car and 6x6 in the simulator. The simulator has no
+  object detections.
+
+.. automodule:: racecar_modules
+   :members:
+   :exclude-members: MARKER_TYPES, WALL_MODES
