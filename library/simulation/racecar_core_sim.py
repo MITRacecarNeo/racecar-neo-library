@@ -6,12 +6,13 @@ Summer 2020
 Manages communication with RacecarSim.
 """
 
+import signal
 import struct
 import socket
 import sys
 import select
+import threading
 from enum import IntEnum
-from signal import signal, SIGINT
 from typing import Callable, Optional
 
 import camera_sim
@@ -30,6 +31,46 @@ from racecar_core import Racecar
 import racecar_utils as rc_utils
 
 
+def _read_proc_text(path: str) -> str:
+    """Returns the lower-cased text of a /proc file, or "" if it cannot be read."""
+    try:
+        with open(path) as f:
+            return f.read().lower()
+    except OSError:
+        return ""
+
+
+def _is_wsl2() -> bool:
+    """
+    True on WSL2 only. WSL1 also reports "Microsoft" in /proc/version, but it shares
+    localhost with Windows, so it must use 127.0.0.1 like native Linux. A WSL2 kernel
+    release ends in "-microsoft-standard-WSL2" ("-microsoft-standard" before 5.10);
+    a WSL1 release looks like "4.4.0-19041-Microsoft". racecar_tool.sh uses the same test.
+    """
+    text = _read_proc_text("/proc/sys/kernel/osrelease") + " " + _read_proc_text(
+        "/proc/version"
+    )
+    return "wsl2" in text or "microsoft-standard" in text
+
+
+def _wsl_networking_mode() -> Optional[str]:
+    """Returns WSL2's networking mode ("nat", "mirrored", ...) or None if unknown."""
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            ["wslinfo", "--networking-mode"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            universal_newlines=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    mode = result.stdout.strip().lower()
+    return mode if result.returncode == 0 and mode else None
+
+
 class RacecarSim(Racecar):
     # Resolve the simulator IP: use RACECAR_SIM_IP env var if set,
     # otherwise auto-detect the WSL2 Windows host gateway, falling back to localhost.
@@ -39,14 +80,8 @@ class RacecarSim(Racecar):
         env_ip = os.environ.get("RACECAR_SIM_IP") or os.environ.get("DRONE_SIM_IP")
         if env_ip:
             return env_ip
-        # Check if we are running in WSL2
-        is_wsl2 = False
-        try:
-            with open("/proc/version") as f:
-                is_wsl2 = "microsoft" in f.read().lower()
-        except OSError:
-            pass
-        if not is_wsl2:
+        # Native Linux, macOS and WSL1 share localhost with the simulator
+        if not _is_wsl2():
             return "127.0.0.1"
         # In WSL2 NAT mode the Windows host is the default gateway
         # (stored little-endian in /proc/net/route).
@@ -66,6 +101,10 @@ class RacecarSim(Racecar):
                         first_octet = int(hex_ip[6:8], 16)
                         second_octet = int(hex_ip[4:6], 16)
                         if first_octet == 172 and 16 <= second_octet <= 31:
+                            # A home/school router can also be in 172.16.0.0/12;
+                            # in mirrored mode it is not the Windows host
+                            if _wsl_networking_mode() == "mirrored":
+                                return "127.0.0.1"
                             return ip  # NAT mode — gateway is the Windows host
                         # Gateway is outside Hyper-V range — likely mirrored mode
                         return "127.0.0.1"
@@ -77,6 +116,8 @@ class RacecarSim(Racecar):
     __UNITY_PORT = (__IP, 5065)
     __UNITY_ASYNC_PORT = (__IP, 5064)
     __VERSION = 2
+    # How students update the simulator or this library (racecar-neo-installer)
+    __UPDATE_SCRIPT = "~/racecar-neo-installer/racecar-student/scripts/update.sh"
 
     class Header(IntEnum):
         """
@@ -181,10 +222,12 @@ class RacecarSim(Racecar):
 
         self.__socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.__in_call: bool = False
+        self.__exit_sent: bool = False
 
-        signal(SIGINT, self.__handle_sigint)
+        signal.signal(signal.SIGINT, self.__handle_exit_signal)
 
     def go(self) -> None:
+        self.__handle_termination()
         print(">> Python script loaded, awaiting connection from RacecarSim.")
 
         # Repeatedly try to connect to RacecarSim (async) until we receive a response
@@ -218,7 +261,12 @@ class RacecarSim(Racecar):
             data, _ = self.__socket.recvfrom(8)
             header = int(data[0])
 
-            if header == self.Header.unity_start.value:
+            if header == self.Header.connect.value:
+                # A duplicate reply to one of the connect requests resent while RacecarSim
+                # was busy (a frame longer than 0.25 s). We are already connected: ignore
+                # it, and do not answer it with python_finished.
+                continue
+            elif header == self.Header.unity_start.value:
                 try:
                     self.__in_call = True
                     self.set_update_slow_time()
@@ -226,6 +274,7 @@ class RacecarSim(Racecar):
                     self.led._LedSim__flush()
                     self.__in_call = False
                 except SystemExit:
+                    self.__send_exit()
                     raise
                 except:
                     self.__send_error(self.Error.python_exception)
@@ -236,6 +285,7 @@ class RacecarSim(Racecar):
                     self.__handle_update()
                     self.__in_call = False
                 except SystemExit:
+                    self.__send_exit()
                     raise
                 except:
                     self.__send_error(self.Error.python_exception)
@@ -294,19 +344,42 @@ class RacecarSim(Racecar):
         self.lidar._LidarSim__update()
         self.led._LedSim__flush()
 
-    def __handle_sigint(self, signal_received: int, frame) -> None:
-        # Send exit command to sync port if we are in the middle of servicing a start
-        # or update call; otherwise send it to the async port
-        is_async = not self.__in_call
-        label = "async" if is_async else "sync"
+    def __handle_termination(self) -> None:
+        """
+        Ends the program as CTRL-C does when it is stopped with SIGTERM (an IDE stop
+        button, the timeout command) or SIGHUP (a closed terminal). Called from go, so a
+        notebook keeps its own handling. A signal the program handles, or that is ignored
+        (nohup), is left alone.
+        """
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)  # Windows has no SIGHUP
+            if number is not None and signal.getsignal(number) == signal.SIG_DFL:
+                signal.signal(number, self.__handle_exit_signal)
 
-        rc_utils.print_warning(
-            f">> CTRL-C (SIGINT) detected. Sending exit command to Unity ({label})..."
-        )
-        self.__send_header(self.Header.python_exit, is_async)
+    def __send_exit(self) -> None:
+        """
+        Tells RacecarSim once that the program ends. Without this message the simulator
+        waits 5 seconds for a reply and then reports a timeout.
+        """
+        if self.__exit_sent:
+            return
+        self.__exit_sent = True
+        # RacecarSim reads the sync port while it waits for a start or update call to
+        # finish, and the async port at any other time
+        self.__send_header(self.Header.python_exit, not self.__in_call)
 
-        print(">> Closing script...")
-        exit(0)
+    def __handle_exit_signal(self, signal_received: int, frame) -> None:
+        self.__send_exit()
+        name = signal.Signals(signal_received).name
+        label = "CTRL-C (SIGINT)" if signal_received == signal.SIGINT else name
+        try:
+            rc_utils.print_warning(f">> {label} detected. Exit command sent to Unity.")
+            print(">> Closing script...")
+        except OSError:
+            pass  # the terminal is closed
+        sys.exit(0)
 
     def __handle_error(self, error: Error):
         text = ">> Error: "
@@ -317,9 +390,18 @@ class RacecarSim(Racecar):
         elif error == self.Error.no_free_car:
             text += "Unable to connect to RacecarSim because every racecar already has a connected Python script."
         elif error == self.Error.python_outdated:
-            text = "racecar_core is out of date and incompatible with RacecarSim. Please update your Python racecar libraries to the newest version."
+            text = (
+                f"racecar_core (protocol {self.__VERSION}) is out of date and incompatible with RacecarSim. "
+                "Update the Python racecar library: run "
+                f"'bash {self.__UPDATE_SCRIPT}' and choose 'library'."
+            )
         elif error == self.Error.racecarsim_outdated:
-            text = "RacecarSim is out of date and incompatible with racecar_core. Please download the newest version of RacecarSim."
+            text = (
+                f"RacecarSim is out of date and incompatible with racecar_core (protocol {self.__VERSION}). "
+                "Close RacecarSim and update it: run "
+                f"'bash {self.__UPDATE_SCRIPT}' and choose 'sim', "
+                "then run it again and choose 'library' so both come from the same release."
+            )
         elif error == self.Error.fragment_mismatch:
             text = "RacecarSim and Python become out of sync while sending a block message."
 

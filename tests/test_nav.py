@@ -124,7 +124,13 @@ def test_without_the_driver_it_drives_as_before(ros, monkeypatch):
 class FakeLink:
     def __init__(self, node):
         self.alive = True
-        self.state = {"state": "idle", "owner": "", "reason": "", "left": None}
+        self.state = {
+            "state": "idle",
+            "owner": "",
+            "reason": "",
+            "left": None,
+            "index": 0,
+        }
         self.sent = []
         self.answer = (True, "")
 
@@ -297,6 +303,27 @@ def test_missions_run_without_recording(nav):
     assert nav.get_missions() == [] and not nav.run_mission("loop")
 
 
+def test_follow_drives_points_and_tells_which(nav, capsys):
+    assert nav.follow([[1, 2], (3, 4, 90), [5, 6, None, 0.5]], speed=0.6)
+    points = link(nav).sent[0][1]["mission"]["waypoints"]
+    assert [
+        (p["x"], p["heading_deg"], p["radius_m"], p["speed_mps"]) for p in points
+    ] == [
+        (1.0, None, 0.25, 0.6),
+        (3.0, 90.0, 0.25, 0.6),
+        (5.0, None, 0.5, 0.6),
+    ]
+    assert nav.get_waypoint() == 0
+    link(nav).state["index"] = 2
+    assert nav.get_waypoint() == 2
+    link(nav).state["state"] = "arrived"
+    assert nav.get_status() == Nav.ARRIVED and nav.get_waypoint() == 2
+    for bad in ([[1]], [[1, 2, None, 0.1]], [], 5):
+        assert not nav.follow(bad)
+    assert not nav.follow([[1, 2]], speed=3)
+    assert "Not a list of points" in capsys.readouterr().out
+
+
 def test_a_bad_goal_is_refused(nav, capsys):
     assert not nav.go_to(float("nan"), 0.0)
     assert "Not a goal" in capsys.readouterr().out
@@ -338,6 +365,7 @@ def test_sim_stub_reports_off_and_warns_once(monkeypatch):
     warnings = []
     monkeypatch.setattr(racecar_utils, "print_warning", warnings.append)
     s = NavSim()
+    assert not s.follow([[1, 1]]) and s.get_waypoint() == 0
     assert not s.go_to(1, 1) and not s.move(1) and not s.run_mission("x")
     assert s.get_status() == Nav.OFF and s.wait() == Nav.OFF and s.get_path() == []
     assert len(warnings) == 1
