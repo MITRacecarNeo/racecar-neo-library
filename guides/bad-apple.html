@@ -29,7 +29,7 @@
 <link href="../_static/theme.css?v=009055c6" rel="stylesheet" type="text/css"/>
 <link href="../search.html" rel="search" title="Search"/>
 <link href="../genindex.html" rel="index" title="Index"/>
-<link href="index.html" rel="prev" title="Guides"/>
+<link href="car-data.html" rel="prev" title="Car Data in the Simulator"/>
 </head>
 <body :class="{ 'overflow-hidden': showSidebar }" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
 <div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
@@ -82,6 +82,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../modules/lidar.html">Lidar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../modules/nav.html">Nav</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../modules/physics.html">Physics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../modules/racecar_modules.html">Racecar Modules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../modules/slam.html">Slam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../modules/telemetry.html">Telemetry</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../modules/utils.html">Utils</a></li>
@@ -89,6 +90,7 @@
 </ul>
 </li>
 <li class="toctree-l1 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="index.html">Guides<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul class="current" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="car-data.html">Car Data in the Simulator</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Generalized Bad Apple</a></li>
 </ul>
 </li>

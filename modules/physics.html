@@ -29,7 +29,7 @@
 <link href="../_static/theme.css?v=009055c6" rel="stylesheet" type="text/css"/>
 <link href="../search.html" rel="search" title="Search"/>
 <link href="../genindex.html" rel="index" title="Index"/>
-<link href="slam.html" rel="next" title="Slam"/>
+<link href="racecar_modules.html" rel="next" title="Racecar Modules"/>
 <link href="nav.html" rel="prev" title="Nav"/>
 </head>
 <body :class="{ 'overflow-hidden': showSidebar }" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
@@ -83,6 +83,7 @@
 <li class="toctree-l2"><a class="reference internal" href="lidar.html">Lidar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="nav.html">Nav</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Physics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html">Racecar Modules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="slam.html">Slam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="telemetry.html">Telemetry</a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html">Utils</a></li>
@@ -90,6 +91,7 @@
 </ul>
 </li>
 <li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../guides/index.html">Guides<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../guides/car-data.html">Car Data in the Simulator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guides/bad-apple.html">Generalized Bad Apple</a></li>
 </ul>
 </li>

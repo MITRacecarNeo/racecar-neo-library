@@ -83,6 +83,7 @@
 <li class="toctree-l2"><a class="reference internal" href="lidar.html">Lidar</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Nav</a></li>
 <li class="toctree-l2"><a class="reference internal" href="physics.html">Physics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html">Racecar Modules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="slam.html">Slam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="telemetry.html">Telemetry</a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html">Utils</a></li>
@@ -90,6 +91,7 @@
 </ul>
 </li>
 <li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../guides/index.html">Guides<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../guides/car-data.html">Car Data in the Simulator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guides/bad-apple.html">Generalized Bad Apple</a></li>
 </ul>
 </li>
@@ -142,6 +144,11 @@ runs is refused. In RacecarSim the status is always <code class="docutils litera
 </span><span id="line-7">        <span class="nb">print</span><span class="p">(</span><span class="s2">"Made it"</span><span class="p">)</span>
 </span></code></pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">follow</span></code> drives through several points, and <code class="docutils literal notranslate"><span class="pre">get_waypoint</span></code> tells which one
+the car drives to:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="n">rc</span><span class="o">.</span><span class="n">nav</span><span class="o">.</span><span class="n">follow</span><span class="p">([[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">90</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]],</span> <span class="n">speed</span><span class="o">=</span><span class="mf">0.6</span><span class="p">)</span>
+</span></code></pre></div>
+</div>
 <p>The program holds the car from <code class="docutils literal notranslate"><span class="pre">create_racecar()</span></code> until it exits, and a
 notebook until its kernel is shut down. While something else drives (an app,
 a Planner mission), <code class="docutils literal notranslate"><span class="pre">rc.drive</span></code> and <code class="docutils literal notranslate"><span class="pre">rc.nav</span></code> do nothing and the terminal
@@ -183,6 +190,29 @@ started elsewhere (the Planner, racecar nav) is left alone.</p>
 </div>
 </dd></dl>
 <dl class="py method">
+<dt class="sig sig-object py" id="nav.Nav.follow">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">follow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">speed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#nav.Nav.follow" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#nav.Nav.follow'"><span>#</span></a></dt>
+<dd><p>Drives through a list of points on the loaded map.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>points</strong> – One [x, y], [x, y, heading] or [x, y, heading, radius] per
+point. A point counts as reached within its radius in meters
+(0.25 to 3, 0.25 when left out) and, when a heading is given,
+facing it. A heading of None is any.</p></li>
+<li><p><strong>speed</strong> – The speed in m/s, 0.5 to 1. None: the fastest.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>True when the drive started, else False (see go_to).</p>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="n">rc</span><span class="o">.</span><span class="n">nav</span><span class="o">.</span><span class="n">follow</span><span class="p">([[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">90</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]],</span> <span class="n">speed</span><span class="o">=</span><span class="mf">0.6</span><span class="p">)</span>
+</span></code></pre></div>
+</div>
+</dd></dl>
+<dl class="py method">
 <dt class="sig sig-object py" id="nav.Nav.get_distance_left">
 <span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_distance_left</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#nav.Nav.get_distance_left" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#nav.Nav.get_distance_left'"><span>#</span></a></dt>
 <dd><p>Returns the meters left to the current waypoint, or None without a goal.</p>
@@ -207,6 +237,12 @@ started elsewhere (the Planner, racecar nav) is left alone.</p>
 </span><span id="line-2">    <span class="nb">print</span><span class="p">(</span><span class="s2">"Made it"</span><span class="p">)</span>
 </span></code></pre></div>
 </div>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="nav.Nav.get_waypoint">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_waypoint</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#nav.Nav.get_waypoint" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#nav.Nav.get_waypoint'"><span>#</span></a></dt>
+<dd><p>Returns the number of the point the car drives to, 0 for the first.
+After the drive it is the last point the car drove to.</p>
 </dd></dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="nav.Nav.go_to">
@@ -288,10 +324,12 @@ Do not call it in update().</p>
 <ul>
 <li><a :data-current="activeSection === '#nav.Nav'" class="reference internal" href="#nav.Nav"><code class="docutils literal notranslate"><span class="pre">Nav</span></code></a><ul>
 <li><a :data-current="activeSection === '#nav.Nav.cancel'" class="reference internal" href="#nav.Nav.cancel"><code class="docutils literal notranslate"><span class="pre">Nav.cancel()</span></code></a></li>
+<li><a :data-current="activeSection === '#nav.Nav.follow'" class="reference internal" href="#nav.Nav.follow"><code class="docutils literal notranslate"><span class="pre">Nav.follow()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.get_distance_left'" class="reference internal" href="#nav.Nav.get_distance_left"><code class="docutils literal notranslate"><span class="pre">Nav.get_distance_left()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.get_missions'" class="reference internal" href="#nav.Nav.get_missions"><code class="docutils literal notranslate"><span class="pre">Nav.get_missions()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.get_path'" class="reference internal" href="#nav.Nav.get_path"><code class="docutils literal notranslate"><span class="pre">Nav.get_path()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.get_status'" class="reference internal" href="#nav.Nav.get_status"><code class="docutils literal notranslate"><span class="pre">Nav.get_status()</span></code></a></li>
+<li><a :data-current="activeSection === '#nav.Nav.get_waypoint'" class="reference internal" href="#nav.Nav.get_waypoint"><code class="docutils literal notranslate"><span class="pre">Nav.get_waypoint()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.go_to'" class="reference internal" href="#nav.Nav.go_to"><code class="docutils literal notranslate"><span class="pre">Nav.go_to()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.is_active'" class="reference internal" href="#nav.Nav.is_active"><code class="docutils literal notranslate"><span class="pre">Nav.is_active()</span></code></a></li>
 <li><a :data-current="activeSection === '#nav.Nav.move'" class="reference internal" href="#nav.Nav.move"><code class="docutils literal notranslate"><span class="pre">Nav.move()</span></code></a></li>

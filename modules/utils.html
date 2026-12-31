@@ -83,6 +83,7 @@
 <li class="toctree-l2"><a class="reference internal" href="lidar.html">Lidar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="nav.html">Nav</a></li>
 <li class="toctree-l2"><a class="reference internal" href="physics.html">Physics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html">Racecar Modules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="slam.html">Slam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="telemetry.html">Telemetry</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Utils</a></li>
@@ -90,6 +91,7 @@
 </ul>
 </li>
 <li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../guides/index.html">Guides<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../guides/car-data.html">Car Data in the Simulator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guides/bad-apple.html">Generalized Bad Apple</a></li>
 </ul>
 </li>
@@ -439,6 +441,45 @@ full image is included along that axis.</p>
 </div>
 </dd></dl>
 <dl class="py function">
+<dt class="sig sig-object py" id="racecar_utils.detect_colors">
+<span class="sig-prename descclassname"><span class="pre">racecar_utils.</span></span><span class="sig-name descname"><span class="pre">detect_colors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">image</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#racecar_utils.NDArray" title="racecar_utils.NDArray"><span class="pre">NDArray</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">colors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">markers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#racecar_utils.ARMarker" title="racecar_utils.ARMarker"><span class="pre">ARMarker</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#racecar_utils.ARMarker" title="racecar_utils.ARMarker"><span class="pre">ARMarker</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#racecar_utils.detect_colors" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#racecar_utils.detect_colors'"><span>#</span></a></dt>
+<dd><p>Detects the color of the border around each AR marker in an image.</p>
+<p>This is the module-level form used in the course (unit 7.1.5); it calls
+ARMarker.detect_colors on every marker.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>image</strong> – The color image in which the markers appear (BGR, as returned by
+rc.camera.get_color_image()).</p></li>
+<li><p><strong>colors</strong> – The colors the marker borders may be. Each is formatted as
+(hsv_lower, hsv_upper, color_name). An unnamed (hsv_lower, hsv_upper)
+pair is also accepted and is named “color &lt;index in colors&gt;”.</p></li>
+<li><p><strong>markers</strong> – The markers to check, for example from get_ar_markers(image). If
+None, get_ar_markers(image) is called first (6x6 markers, as in RacecarSim).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The markers, each with get_color() set to the name of the color found in the
+largest area around it (“not detected” if none of the colors was found).</p>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="n">BLUE</span> <span class="o">=</span> <span class="p">((</span><span class="mi">90</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">100</span><span class="p">),</span> <span class="p">(</span><span class="mi">120</span><span class="p">,</span> <span class="mi">255</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="s2">"blue"</span><span class="p">)</span>
+</span><span id="line-2"><span class="n">RED</span> <span class="o">=</span> <span class="p">((</span><span class="mi">170</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">100</span><span class="p">),</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">255</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="s2">"red"</span><span class="p">)</span>
+</span><span id="line-3">
+</span><span id="line-4"><span class="n">image</span> <span class="o">=</span> <span class="n">rc</span><span class="o">.</span><span class="n">camera</span><span class="o">.</span><span class="n">get_color_image</span><span class="p">()</span>
+</span><span id="line-5"><span class="n">markers</span> <span class="o">=</span> <span class="n">rc_utils</span><span class="o">.</span><span class="n">detect_colors</span><span class="p">(</span><span class="n">image</span><span class="p">,</span> <span class="p">[</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">RED</span><span class="p">])</span>
+</span><span id="line-6"><span class="k">for</span> <span class="n">marker</span> <span class="ow">in</span> <span class="n">markers</span><span class="p">:</span>
+</span><span id="line-7">    <span class="nb">print</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">get_id</span><span class="p">(),</span> <span class="n">marker</span><span class="o">.</span><span class="n">get_color</span><span class="p">())</span>
+</span><span id="line-8">
+</span><span id="line-9"><span class="c1"># Same as:</span>
+</span><span id="line-10"><span class="n">markers</span> <span class="o">=</span> <span class="n">rc_utils</span><span class="o">.</span><span class="n">get_ar_markers</span><span class="p">(</span><span class="n">image</span><span class="p">)</span>
+</span><span id="line-11"><span class="k">for</span> <span class="n">marker</span> <span class="ow">in</span> <span class="n">markers</span><span class="p">:</span>
+</span><span id="line-12">    <span class="n">marker</span><span class="o">.</span><span class="n">detect_colors</span><span class="p">(</span><span class="n">image</span><span class="p">,</span> <span class="p">[</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">RED</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+</dd></dl>
+<dl class="py function">
 <dt class="sig sig-object py" id="racecar_utils.draw_ar_markers">
 <span class="sig-prename descclassname"><span class="pre">racecar_utils.</span></span><span class="sig-name descname"><span class="pre">draw_ar_markers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">color_image</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#racecar_utils.NDArray" title="racecar_utils.NDArray"><span class="pre">NDArray</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">markers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#racecar_utils.ARMarker" title="racecar_utils.ARMarker"><span class="pre">ARMarker</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">color</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">(0,</span> <span class="pre">255,</span> <span class="pre">0)</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><a class="reference internal" href="#racecar_utils.NDArray" title="racecar_utils.NDArray"><span class="pre">NDArray</span></a></span></span><a class="headerlink" href="#racecar_utils.draw_ar_markers" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#racecar_utils.draw_ar_markers'"><span>#</span></a></dt>
 <dd><p>Draws annotations on the AR markers in an image.</p>
@@ -669,7 +710,7 @@ cost of reduced accuracy.</p>
 <dd class="field-odd"><p><strong>contour</strong> – The contour of which to measure the area.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The number of pixels contained within the contour</p>
+<dd class="field-even"><p>The number of pixels contained within the contour, or 0 if contour is None.</p>
 </dd>
 </dl>
 <p>Example:</p>
@@ -682,7 +723,7 @@ cost of reduced accuracy.</p>
 </span><span id="line-7"><span class="n">largest_contour</span> <span class="o">=</span> <span class="n">rc_utils</span><span class="o">.</span><span class="n">get_largest_contour</span><span class="p">(</span><span class="n">contours</span><span class="p">)</span>
 </span><span id="line-8">
 </span><span id="line-9"><span class="c1"># Find the area of this contour (will evaluate to 0 if no contour was found)</span>
-</span><span id="line-10"><span class="n">area</span> <span class="o">=</span> <span class="n">rc_utils</span><span class="o">.</span><span class="n">get_contour_area</span><span class="p">(</span><span class="n">contour</span><span class="p">)</span>
+</span><span id="line-10"><span class="n">area</span> <span class="o">=</span> <span class="n">rc_utils</span><span class="o">.</span><span class="n">get_contour_area</span><span class="p">(</span><span class="n">largest_contour</span><span class="p">)</span>
 </span></code></pre></div>
 </div>
 </dd></dl>
@@ -1148,6 +1189,7 @@ the mapping to flip.  val does not have to be between old_min and old_max.</p>
 <li><a :data-current="activeSection === '#racecar_utils.clamp'" class="reference internal" href="#racecar_utils.clamp"><code class="docutils literal notranslate"><span class="pre">clamp()</span></code></a></li>
 <li><a :data-current="activeSection === '#racecar_utils.colormap_depth_image'" class="reference internal" href="#racecar_utils.colormap_depth_image"><code class="docutils literal notranslate"><span class="pre">colormap_depth_image()</span></code></a></li>
 <li><a :data-current="activeSection === '#racecar_utils.crop'" class="reference internal" href="#racecar_utils.crop"><code class="docutils literal notranslate"><span class="pre">crop()</span></code></a></li>
+<li><a :data-current="activeSection === '#racecar_utils.detect_colors'" class="reference internal" href="#racecar_utils.detect_colors"><code class="docutils literal notranslate"><span class="pre">detect_colors()</span></code></a></li>
 <li><a :data-current="activeSection === '#racecar_utils.draw_ar_markers'" class="reference internal" href="#racecar_utils.draw_ar_markers"><code class="docutils literal notranslate"><span class="pre">draw_ar_markers()</span></code></a></li>
 <li><a :data-current="activeSection === '#racecar_utils.draw_circle'" class="reference internal" href="#racecar_utils.draw_circle"><code class="docutils literal notranslate"><span class="pre">draw_circle()</span></code></a></li>
 <li><a :data-current="activeSection === '#racecar_utils.draw_contour'" class="reference internal" href="#racecar_utils.draw_contour"><code class="docutils literal notranslate"><span class="pre">draw_contour()</span></code></a></li>

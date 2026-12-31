@@ -83,6 +83,7 @@
 <li class="toctree-l2"><a class="reference internal" href="lidar.html">Lidar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="nav.html">Nav</a></li>
 <li class="toctree-l2"><a class="reference internal" href="physics.html">Physics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html">Racecar Modules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="slam.html">Slam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="telemetry.html">Telemetry</a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html">Utils</a></li>
@@ -90,6 +91,7 @@
 </ul>
 </li>
 <li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../guides/index.html">Guides<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../guides/car-data.html">Car Data in the Simulator</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guides/bad-apple.html">Generalized Bad Apple</a></li>
 </ul>
 </li>
@@ -156,6 +158,45 @@
 <li class="toctree-l2"><a class="reference internal" href="physics.html#physics.Physics"><code class="docutils literal notranslate"><span class="pre">Physics</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="racecar_modules.html">Racecar Modules</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.at_waypoint"><code class="docutils literal notranslate"><span class="pre">at_waypoint()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.begin"><code class="docutils literal notranslate"><span class="pre">begin()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.button_pressed"><code class="docutils literal notranslate"><span class="pre">button_pressed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.capture_image"><code class="docutils literal notranslate"><span class="pre">capture_image()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.car_follow"><code class="docutils literal notranslate"><span class="pre">car_follow()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.car_stuck"><code class="docutils literal notranslate"><span class="pre">car_stuck()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.distance_driven"><code class="docutils literal notranslate"><span class="pre">distance_driven()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.instruction_follow"><code class="docutils literal notranslate"><span class="pre">instruction_follow()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.led_pattern"><code class="docutils literal notranslate"><span class="pre">led_pattern()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.line_follow"><code class="docutils literal notranslate"><span class="pre">line_follow()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.line_lost"><code class="docutils literal notranslate"><span class="pre">line_lost()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.line_seen"><code class="docutils literal notranslate"><span class="pre">line_seen()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.localization_found"><code class="docutils literal notranslate"><span class="pre">localization_found()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.localization_lost"><code class="docutils literal notranslate"><span class="pre">localization_lost()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.manual_drive"><code class="docutils literal notranslate"><span class="pre">manual_drive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.marker_follow"><code class="docutils literal notranslate"><span class="pre">marker_follow()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.marker_lost"><code class="docutils literal notranslate"><span class="pre">marker_lost()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.marker_seen"><code class="docutils literal notranslate"><span class="pre">marker_seen()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.object_lost"><code class="docutils literal notranslate"><span class="pre">object_lost()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.object_seen"><code class="docutils literal notranslate"><span class="pre">object_seen()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.path_clear"><code class="docutils literal notranslate"><span class="pre">path_clear()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.record"><code class="docutils literal notranslate"><span class="pre">record()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.restart"><code class="docutils literal notranslate"><span class="pre">restart()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.safety_stopped"><code class="docutils literal notranslate"><span class="pre">safety_stopped()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.set_map"><code class="docutils literal notranslate"><span class="pre">set_map()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.set_safety_stop"><code class="docutils literal notranslate"><span class="pre">set_safety_stop()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.show_text"><code class="docutils literal notranslate"><span class="pre">show_text()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.steps_finished"><code class="docutils literal notranslate"><span class="pre">steps_finished()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.stop"><code class="docutils literal notranslate"><span class="pre">stop()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.stop_recording"><code class="docutils literal notranslate"><span class="pre">stop_recording()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.time_passed"><code class="docutils literal notranslate"><span class="pre">time_passed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.turned"><code class="docutils literal notranslate"><span class="pre">turned()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.wall_follow"><code class="docutils literal notranslate"><span class="pre">wall_follow()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.waypoint_follow"><code class="docutils literal notranslate"><span class="pre">waypoint_follow()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.waypoint_unreachable"><code class="docutils literal notranslate"><span class="pre">waypoint_unreachable()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="racecar_modules.html#racecar_modules.waypoints_finished"><code class="docutils literal notranslate"><span class="pre">waypoints_finished()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="slam.html">Slam</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="slam.html#slam.OccupancyMap"><code class="docutils literal notranslate"><span class="pre">OccupancyMap</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="slam.html#slam.Slam"><code class="docutils literal notranslate"><span class="pre">Slam</span></code></a></li>
@@ -175,6 +216,7 @@
 <li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.clamp"><code class="docutils literal notranslate"><span class="pre">clamp()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.colormap_depth_image"><code class="docutils literal notranslate"><span class="pre">colormap_depth_image()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.crop"><code class="docutils literal notranslate"><span class="pre">crop()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.detect_colors"><code class="docutils literal notranslate"><span class="pre">detect_colors()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.draw_ar_markers"><code class="docutils literal notranslate"><span class="pre">draw_ar_markers()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.draw_circle"><code class="docutils literal notranslate"><span class="pre">draw_circle()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="utils.html#racecar_utils.draw_contour"><code class="docutils literal notranslate"><span class="pre">draw_contour()</span></code></a></li>
