@@ -403,3 +403,90 @@ def test_runs_on_python_3_9(name):
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
     zips = [n for n in calls if getattr(n.func, "id", "") == "zip"]
     assert not any(k.arg == "strict" for n in zips for k in n.keywords)
+
+
+class FakeActions:
+    def __init__(self):
+        self.saved, self.calls, self.problem, self.refuses = [], [], "", ""
+
+    def alive(self):
+        pass
+
+    def capture(self, image, data, dataset):
+        assert len(data)
+        self.saved.append((image, dataset))
+
+    def record(self, preset):
+        self.calls.append(preset)
+        return self.refuses
+
+    def stop_recording(self):
+        self.calls.append("stop")
+
+
+class TestActions:
+    @pytest.fixture
+    def actions(self):
+        modules._program.actions = FakeActions()
+        return modules._program.actions
+
+    def test_text_repeats_and_ends_with_the_state(self, car):
+        run(car, 2.5, lambda: modules.show_text("Hi"))
+        assert car.texts == ["Hi", "Hi", "Hi"]
+        run(car, 0.5, modules.stop, state="b")
+        assert car.texts[3:] == [""]
+
+    def test_a_pattern_moves_and_ends_with_the_state(self, car):
+        run(car, 1, lambda: modules.led_pattern("chase", "#ff0000", speed=2))
+        assert 25 <= len(car.frames) <= 32
+        assert len(set(map(tuple, car.frames))) > 10 and len(car.frames[0]) == 84
+        assert car.released == 0
+        run(car, 0.5, modules.stop, state="b")
+        assert car.released == 1
+
+    def test_wrong_patterns_and_images_are_refused(self, car):
+        modules.begin(car, "a")
+        for call in (
+            lambda: modules.led_pattern("disco"),
+            lambda: modules.led_pattern("solid", "red"),
+            lambda: modules.capture_image("map"),
+            lambda: modules.capture_image("color", when="later"),
+        ):
+            with pytest.raises(ValueError, match="Use"):
+                call()
+
+    def test_one_picture_per_entry_and_exit(self, car, actions):
+        def both():
+            modules.capture_image("color")
+            modules.capture_image("lidar", when="exit", dataset="Loop")
+
+        run(car, 0.5, both)
+        assert actions.saved == [("color", None)]
+        run(car, 0.2, modules.stop, state="b")
+        assert actions.saved == [("color", None), ("lidar", "Loop")]
+        run(car, 0.2, lambda: modules.capture_image("depth"))
+        modules.restart()
+        run(car, 0.2, lambda: modules.capture_image("depth"))
+        assert actions.saved[2:] == [("depth", None)] * 2
+
+    def test_a_program_stopped_before_has_no_exit(self, car, actions, monkeypatch):
+        run(car, 0.2, lambda: modules.capture_image("color", when="exit"))
+        modules._program.began_at -= 5
+        modules.restart()
+        run(car, 0.2, modules.stop)
+        assert actions.saved == []
+
+    def test_recording(self, car, actions):
+        modules.record("state")
+        modules.stop_recording()
+        assert actions.calls == ["state", "stop"]
+        actions.refuses = "Record Data: Recording by Data Capture."
+        with pytest.raises(RuntimeError, match="Data Capture"):
+            modules.record("state")
+
+    def test_without_the_car_one_warning(self, car, monkeypatch, capsys):
+        monkeypatch.setitem(modules.sys.modules, "racecar_core_sim", object())
+        modules.record("state")
+        run(car, 0.5, modules.capture_image)
+        modules.stop_recording()
+        assert capsys.readouterr().out.count("works on the car only") == 1

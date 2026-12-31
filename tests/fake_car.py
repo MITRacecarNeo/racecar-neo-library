@@ -73,7 +73,10 @@ class Car:
             get_pose_async=lambda: self.place,
             get_map_name=lambda: self.map,
         )
-        self.camera = SimpleNamespace(get_color_image_no_copy=self._picture)
+        self.camera = SimpleNamespace(
+            get_color_image_no_copy=self._picture,
+            get_depth_image=lambda: np.full((480, 640), 100.0, np.float32),
+        )
         self.lidar = SimpleNamespace(get_samples=lambda: self.samples)
         self.vision = SimpleNamespace(get_detections=lambda: self.detections)
         self.physics = SimpleNamespace(
@@ -89,6 +92,9 @@ class Car:
             get_joystick=lambda stick: self.sticks[stick],
             get_trigger=lambda trigger: self.triggers[trigger],
         )
+        self.texts, self.frames, self.released = [], [], 0
+        self.display = SimpleNamespace(show_text=self.texts.append)
+        self.led = SimpleNamespace(_show_once=self.frames.append, _release=self._release)
         self.drive = SimpleNamespace(
             set_speed_angle=self._drive,
             set_max_speed=lambda v: setattr(self, "max_speed", v),
@@ -98,6 +104,9 @@ class Car:
     def _picture(self):
         self.pictures += 1
         return self.image
+
+    def _release(self):
+        self.released += 1
 
     def _drive(self, speed, angle):
         assert -1 <= speed <= 1 and -1 <= angle <= 1

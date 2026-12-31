@@ -49,6 +49,21 @@ and ``stop``. Call one in each ``update()``. A question ends a state: ``marker_s
        rc.set_start_update(start, update)
        rc.go()
 
+An action shows, saves or records something. Call ``show_text``, ``led_pattern``
+and ``capture_image`` beside the behavior of a state; ``capture_image`` saves one
+picture when the state starts or ends. Call ``record`` once in ``start()``.
+
+.. code-block:: python
+
+       if state == "Hallway":
+           modules.wall_follow(speed=0.8)
+           modules.show_text("Hallway")
+           modules.led_pattern("chase", color="#ff8000")
+           modules.capture_image("color")
+
+- ``capture_image`` and ``record`` work on the car only; the simulator prints one
+  warning. Pictures go to a Camera Label dataset with the name of the program's
+  file. A recording pauses while RB is released.
 - ``begin`` comes first in ``update()``. It notices a new state by its name.
   Where a state goes back to itself, call ``restart``.
 - ``waypoint_follow`` and ``at_waypoint`` use the map loaded on the car. Name it

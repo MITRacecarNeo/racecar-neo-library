@@ -10,9 +10,10 @@ steering angle and a throttle:
     WallFollower    look(scan)              between walls, or to the open heading
     TargetFollower  see(target), drive()    a marker or a detected object
 
-stopping_room() is the space the safety stop of Modules needs to halt the car.
-Hands is what the controller's sticks, triggers and buttons do now, and
-hand_drive() turns it into a throttle and a steering angle.
+led_frame() is a pattern on the LED strip. stopping_room() is the space the
+safety stop of Modules needs to halt the car. Hands is what the controller's
+sticks, triggers and buttons do now, and hand_drive() turns it into a throttle
+and a steering angle.
 
 `p` is the behavior's settings, with the names used in the dashboards' yaml
 files; clean_line, clean_wall and clean_target put them into range. `steer` is
@@ -32,6 +33,39 @@ import numpy as np
 
 def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, float(value)))
+
+
+# -- the LED strip --
+
+LEDS = 84
+LED_PATTERNS = ('solid', 'blink', 'breathe', 'chase', 'rainbow')
+LED_HZ = (0.1, 3.0)  # over 3 flashes a second can trigger a seizure
+CHASE_PART = 0.25  # of the strip, the length of the light that runs around the car
+
+
+def led_frame(pattern: str, color: str, hz: float, seconds: float) -> bytes:
+    """
+    Return the strip's red, green and blue values `seconds` after a pattern began.
+
+    color is '#rrggbb'; hz is how often the pattern repeats in a second.
+    """
+    rgb = np.array(list(bytes.fromhex(color[1:])))
+    if rgb.size != 3:
+        raise ValueError(f'not a color: {color}')
+    turn = seconds * hz % 1.0
+    at = np.arange(LEDS) / LEDS
+    if pattern == 'rainbow':
+        hue = (((at - turn) % 1.0) * 180).astype(np.uint8)
+        full = np.full(LEDS, 255, np.uint8)
+        return cv2.cvtColor(np.stack([hue, full, full], 1)[None], cv2.COLOR_HSV2RGB).tobytes()
+    light = np.ones(LEDS)
+    if pattern == 'blink':
+        light *= turn < 0.5
+    elif pattern == 'breathe':
+        light *= (1 - math.cos(2 * math.pi * turn)) / 2
+    elif pattern == 'chase':
+        light = np.clip(1 - ((turn - at) % 1.0) / CHASE_PART, 0, 1)
+    return np.rint(light[:, None] * rgb).astype(np.uint8).tobytes()
 
 
 # -- the safety stop --

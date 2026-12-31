@@ -41,11 +41,14 @@ pixels: the side of a square as large as the target, in a 640 x 480 picture.
 """
 
 import math
+import sys
+import time
 from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
 import racecar_behaviors as behaviors
+import racecar_utils as rc_utils
 
 MARKER_TYPES = tuple(behaviors.MARKER_TYPES)
 WALL_MODES = {"static": behaviors.STATIC, "dynamic": behaviors.DYNAMIC}
@@ -69,6 +72,12 @@ _NAV_REST_SEC = 1.0  # the car stands this long at each safety stop
 _NAV_HELD_SEC = 15.0  # held this long without getting on, a waypoint is out of reach
 _NAV_FREE_SEC = 2.0  # driving this long is getting on
 _MAP_SEC = 2.0  # the name of the loaded map arrives within this
+
+# Actions.
+_TEXT_SEC = 1.0  # the car drops a text it has not heard for 6 s
+_LED_SEC = 0.03  # between two frames of a pattern
+_GONE_SEC = 0.5  # without begin() for this long the program was stopped
+_IMAGES = ("color", "depth", "lidar")
 
 _LINE = {
     "h_low": 0, "h_high": 179, "s_low": 0, "s_high": 255, "v_low": 0, "v_high": 255,
@@ -103,6 +112,14 @@ class _Program:
         self.map: Optional[str] = None
         self.map_said = False
         self.navigates = False  # rc.nav drives for waypoint_follow()
+        self.text = ""  # on the dot matrix
+        self.text_at = -math.inf
+        self.asked: set = set()  # the displays used in this pass
+        self.lit = False  # a pattern is on the LED strip
+        self.exits: dict = {}  # the pictures to save at the end of the state
+        self.actions: Any = None  # the driver's helper; False without one
+        self.warned = ""
+        self.began_at = -math.inf  # the last begin(), on the computer's clock
         self.reset()
 
     def reset(self) -> None:
@@ -121,6 +138,13 @@ class _Program:
         self.enter(None)
 
     def enter(self, state: Optional[str]) -> None:
+        exits, self.exits = self.exits, {}
+        if time.monotonic() - self.began_at < _GONE_SEC:
+            for image, dataset in exits:
+                self.capture(image, dataset)
+        self.led_from = 0.0  # when the pattern began, in seconds of the state
+        self.led_at = -math.inf
+        self.pattern: Any = None
         self.navigates, navigated = False, self.navigates
         if navigated:
             self.rc.nav.cancel()
@@ -201,6 +225,53 @@ class _Program:
         back = self.speed < 0 if self.navigates else self.command[0] < 0
         near = self.measure()[1 if back else 0]
         return near is not None and near < distance
+
+    # -- actions --
+
+    def helper(self, what: str) -> Any:
+        """Return the driver's helper for pictures and recordings, None without one."""
+        if self.actions is None:
+            self.actions = False
+            if "racecar_core_sim" not in sys.modules:
+                try:
+                    from racecar_neo_ros2_driver import program_actions
+
+                    name = program_actions.name_of(sys.argv[0])
+                    self.actions = program_actions.ProgramActions(name)
+                except ImportError:
+                    pass
+            if not self.actions:
+                rc_utils.print_warning(f">> {what}() works on the car only.")
+        return self.actions or None
+
+    def capture(self, image: str, dataset: Optional[str]) -> None:
+        actions = self.helper("capture_image")
+        if actions is None:
+            return
+        if image == "color":
+            data = self.rc.camera.get_color_image_no_copy()
+        elif image == "depth":
+            data = self.rc.camera.get_depth_image()
+        else:
+            data = self.rc.lidar.get_samples()
+        actions.capture(image, data, dataset)
+
+    def begin_actions(self) -> None:
+        """Give back a display the last pass did not use, and tell of a problem once."""
+        if self.text and "text" not in self.asked:
+            self.text = ""
+            self.rc.display.show_text("")
+        if self.lit and "led" not in self.asked:
+            self.lit = False
+            self.rc.led._release()
+        self.asked.clear()
+        self.began_at = time.monotonic()
+        if self.actions:
+            self.actions.alive()
+            if self.actions.problem != self.warned:
+                self.warned = self.actions.problem
+                if self.warned:
+                    rc_utils.print_warning(f">> {self.warned}")
 
     # -- the map --
 
@@ -300,7 +371,9 @@ def begin(rc: Any, state: str) -> None:
     p.speed = float(rc.physics.get_encoder_speed())
     if state != p.state:
         p.enter(state)
+        p.begin_actions()
         return
+    p.begin_actions()
     p.dt = dt
     p.seconds += dt
     p.meters += abs(p.speed) * dt
@@ -681,6 +754,111 @@ def manual_drive(
 def stop() -> None:
     """Stands still with the wheels straight."""
     _running().drive(0.0, 0.0)
+
+
+# -- actions, called in each pass beside the behavior --
+
+
+def show_text(text: str) -> None:
+    """
+    Shows text on the dot matrix while the state runs. Long text scrolls.
+
+    Example::
+
+        if state == "Follow Line":
+            modules.line_follow(speed=0.6)
+            modules.show_text("Line")
+    """
+    p = _running()
+    text = str(text)
+    p.asked.add("text")
+    if text != p.text or p.clock - p.text_at >= _TEXT_SEC:
+        p.text, p.text_at = text, p.clock
+        p.rc.display.show_text(text)
+
+
+def led_pattern(
+    pattern: str = "solid", color: str = "#00a0ff", speed: float = 1
+) -> None:
+    """
+    Plays a pattern on the LED strip while the state runs.
+
+    Args:
+        pattern: "solid", "blink", "breathe", "chase" (a light runs around the
+            car) or "rainbow".
+        color: Red, green and blue as "#rrggbb". A rainbow has its own colors.
+        speed: Repeats per second, 0.1 to 3.
+    """
+    p = _running()
+    if pattern not in behaviors.LED_PATTERNS:
+        names = ", ".join(behaviors.LED_PATTERNS)
+        raise ValueError(f'pattern is "{pattern}". Use one of {names}.')
+    p.asked.add("led")
+    if pattern != p.pattern:
+        p.pattern, p.led_from, p.led_at = pattern, p.seconds, -math.inf
+    if p.seconds - p.led_at < _LED_SEC - 1e-6:
+        return
+    p.led_at, p.lit = p.seconds, True
+    hz = behaviors.clamp(speed, *behaviors.LED_HZ)
+    try:
+        frame = behaviors.led_frame(pattern, color, hz, p.seconds - p.led_from)
+    except ValueError:
+        raise ValueError(f'color is "{color}". Use one like "#00a0ff".') from None
+    p.rc.led._show_once([tuple(frame[i : i + 3]) for i in range(0, len(frame), 3)])
+
+
+def capture_image(
+    image: str = "color", when: str = "enter", dataset: Optional[str] = None
+) -> None:
+    """
+    Saves one picture when the state starts or ends, for Camera Label. It works
+    on the car only.
+
+    Args:
+        image: "color", "depth" (bright is near) or "lidar" (the scan from
+            above: the car in the center, ahead up, 10 m wide).
+        when: "enter" or "exit".
+        dataset: The dataset in Camera Label. By default it has the name of the
+            program's file.
+    """
+    p = _running()
+    if image not in _IMAGES:
+        raise ValueError(f'image is "{image}". Use one of {", ".join(_IMAGES)}.')
+    if when not in ("enter", "exit"):
+        raise ValueError(f'when is "{when}". Use enter or exit.')
+    if when == "exit":
+        p.exits[image, dataset] = True
+        return
+    key = ("capture", image, dataset)
+    if key not in p.memory:
+        p.memory[key] = True
+        p.capture(image, dataset)
+
+
+def record(preset: str) -> None:
+    """
+    Records the program's run; call it in start(). It works on the car only.
+
+    The recording is paused while RB is released. It ends with
+    stop_recording(), with the program, or when START is pressed again.
+    Without the recording the program does not start.
+
+    Args:
+        preset: The preset of Data Capture, such as "state" or "navigation".
+            `racecar log groups` lists them.
+    """
+    actions = _program.helper("record")
+    if actions is None:
+        return
+    problem = actions.record(str(preset))
+    if problem:
+        raise RuntimeError(problem)
+
+
+def stop_recording() -> None:
+    """Ends the recording of record()."""
+    if _program.actions:
+        _program.actions.stop_recording()
 
 
 # -- questions --
