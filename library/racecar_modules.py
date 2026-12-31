@@ -58,9 +58,17 @@ _FULL_THROTTLE_MPS = 4.0  # what Wall Follow's speed_kp takes full throttle for
 _SCAN_RANGE_M = 12.0
 # The car around its lidar, in meters.
 _HALF_CLEAR = 0.21  # half the car's width plus margin
+_LIDAR_TO_FRONT = 0.049  # from the lidar to the front bumper
 _LIDAR_TO_REAR = 0.298  # from the lidar back to the car's rear end
 _BODY_MARGIN = 0.04  # closer behind the rear end than this is the car itself
 _MIN_POINTS = 3  # points that make an obstacle; one or two are noise
+
+# Waypoint Follow.
+_NAV_RETRY_SEC = 0.5  # between two tries to start it
+_NAV_REST_SEC = 1.0  # the car stands this long at each safety stop
+_NAV_HELD_SEC = 15.0  # held this long without getting on, a waypoint is out of reach
+_NAV_FREE_SEC = 2.0  # driving this long is getting on
+_MAP_SEC = 2.0  # the name of the loaded map arrives within this
 
 _LINE = {
     "h_low": 0, "h_high": 179, "s_low": 0, "s_high": 255, "v_low": 0, "v_high": 255,
@@ -68,6 +76,7 @@ _LINE = {
 }
 _MARKER = {"marker_id": None, "marker_type": "5x5"}
 _OBJECT = {"target_class": None, "score_threshold": 0.5}
+_BUTTONS = {name: name for name in "ABXY"}
 
 
 class _Picture:
@@ -90,7 +99,10 @@ class _Program:
 
     def __init__(self) -> None:
         self.rc: Any = None
-        self.safety_stop = 0.5
+        self.safety_stop = 0.0
+        self.map: Optional[str] = None
+        self.map_said = False
+        self.navigates = False  # rc.nav drives for waypoint_follow()
         self.reset()
 
     def reset(self) -> None:
@@ -109,6 +121,9 @@ class _Program:
         self.enter(None)
 
     def enter(self, state: Optional[str]) -> None:
+        self.navigates, navigated = False, self.navigates
+        if navigated:
+            self.rc.nav.cancel()
         self.state = state
         self.blocked = False
         self.seconds = 0.0
@@ -124,6 +139,12 @@ class _Program:
         self.steps: list = []
         self.step = 0
         self.left = 0.0
+        self.waypoint = 0
+        self.first = 0  # the point its drive started at
+        self.ended = ""  # how waypoint_follow() ended: finished or unreachable
+        self.next_try = 0.0
+        self.held_since: Optional[float] = None
+        self.free_since: Optional[float] = None
 
     # -- sensors --
 
@@ -137,7 +158,7 @@ class _Program:
         return self.picture
 
     def measure(self) -> tuple:
-        """Return the free meters (ahead, behind) in the car's path; None is clear."""
+        """Return the free meters (ahead, behind) from the car's bumpers; None is clear."""
         if self.near is None:
             samples = self._samples()
             # A sample of 0 is no reading: nothing there.
@@ -146,9 +167,10 @@ class _Program:
             forward = (samples * np.cos(angles))[seen]
             aside = (samples * np.sin(angles))[seen]
             path = forward[np.abs(aside) < _HALF_CLEAR]
-            behind = -path - _LIDAR_TO_REAR
+            # What stands beside the car, behind the line of its front bumper, does not count.
+            ahead, behind = path - _LIDAR_TO_FRONT, -path - _LIDAR_TO_REAR
             self.near = (
-                self._nearest(path[path > 0]), self._nearest(behind[behind > _BODY_MARGIN])
+                self._nearest(ahead[ahead > 0]), self._nearest(behind[behind > _BODY_MARGIN])
             )
         return self.near
 
@@ -176,8 +198,62 @@ class _Program:
 
     def closer(self, distance: float) -> bool:
         """Return whether something is this near, on the side the car drives toward."""
-        near = self.measure()[1 if self.command[0] < 0 else 0]
+        back = self.speed < 0 if self.navigates else self.command[0] < 0
+        near = self.measure()[1 if back else 0]
         return near is not None and near < distance
+
+    # -- the map --
+
+    def on_map(self) -> bool:
+        """Return whether the loaded map is the program's; say once when it is not."""
+        if self.map is None or self.rc.slam.get_map_name() == self.map:
+            self.map_said = False
+            return True
+        if not self.map_said and self.seconds >= _MAP_SEC:
+            print(f">> Load the map {self.map}.")
+            self.map_said = True
+        return False
+
+    def navigate(
+        self, points: Sequence[Sequence[Optional[float]]], speed: float
+    ) -> None:
+        """Have rc.nav drive the points, with the safety stop of the other behaviors."""
+        nav = self.rc.nav
+        self.command, self.still = (0.0, 0.0), 0.0
+        if not self.navigates:
+            self.blocked = self.blocked and self.seconds < self.next_try
+            self.rc.drive.set_speed_angle(0.0, 0.0)
+            if speed <= 0 or self.seconds < self.next_try or not self.on_map():
+                return
+            self.next_try = self.seconds + _NAV_RETRY_SEC
+            mps = behaviors.SLOWEST_MPS + speed * self.rc.drive.get_max_speed() * 0.5
+            self.navigates = nav.follow(points[self.waypoint :], round(mps, 2))
+            self.first = self.waypoint
+            return
+        status = nav.get_status()
+        self.waypoint = self.first + nav.get_waypoint()
+        if not nav.is_active():
+            self.navigates = False
+            self.ended = "finished" if status == nav.ARRIVED else "unreachable"
+            return
+        moving = abs(self.speed) >= _STILL_MPS
+        if not moving:
+            self.free_since = None
+            self.still += self.dt if status == nav.NAVIGATING else 0.0
+            return
+        room = behaviors.room_at(self.speed, self.speed < 0)
+        near = self.measure()[1 if self.speed < 0 else 0]
+        if self.safety_stop > 0 and near is not None and near < self.safety_stop + room:
+            nav.cancel()
+            self.navigates, self.blocked, self.free_since = False, True, None
+            self.next_try = self.seconds + _NAV_REST_SEC
+            self.held_since = (
+                self.seconds if self.held_since is None else self.held_since
+            )
+        elif self.free_since is None:
+            self.free_since = self.seconds
+        elif self.seconds - self.free_since >= _NAV_FREE_SEC:
+            self.held_since = None
 
     # -- the car --
 
@@ -188,7 +264,10 @@ class _Program:
         speed, angle = self.command
         moving = abs(self.speed) >= _STILL_MPS
         self.still = 0.0 if speed == 0 or moving else self.still + self.dt
-        self.blocked = speed != 0 and self.safety_stop > 0 and self.closer(self.safety_stop)
+        room = behaviors.stopping_room(speed * self.rc.drive.get_max_speed(), self.speed)
+        self.blocked = (
+            speed != 0 and self.safety_stop > 0 and self.closer(self.safety_stop + room)
+        )
         self.rc.drive.set_speed_angle(0.0 if self.blocked else speed, angle)
 
 
@@ -240,13 +319,24 @@ def restart() -> None:
 
 def set_safety_stop(distance: float) -> None:
     """
-    Sets how close something may be in the car's path before the car waits.
+    Sets the gap the car leaves to anything in its path when it has to wait.
+
+    The car stops earlier the faster it drives, so that the gap is left once it
+    stands. What stands beside the car does not count.
 
     Args:
-        distance: Meters from the lidar. 0 turns the safety stop off. It is 0.5
+        distance: Meters from the bumper. 0 turns the safety stop off, as it is
             until this is called.
     """
     _program.safety_stop = max(0.0, float(distance))
+
+
+def set_map(name: str) -> None:
+    """
+    Names the map the program's waypoints are on. With another map or none
+    loaded, waypoint_follow() stands still and at_waypoint() is False.
+    """
+    _program.map = str(name)
 
 
 # -- behaviors --
@@ -488,6 +578,32 @@ def car_follow(
     _follow_target(lambda picture: _pick_object(picture, kept), settings, stop_size)
 
 
+def waypoint_follow(
+    points: Sequence[Sequence[Optional[float]]], speed: float = 1
+) -> None:
+    """
+    Drives through points on the loaded map with rc.nav, around what is in the way.
+
+    waypoints_finished() is True after the last point, waypoint_unreachable()
+    when the car found no way to one. While the car does not know its place on
+    the map it stands, and goes on once it does.
+
+    Args:
+        points: One [x, y], [x, y, heading] or [x, y, heading, radius] per point:
+            meters on the map, degrees (None: any heading) and the distance in
+            meters that counts as reached, 0.25 to 3.
+        speed: Share of the max speed, 0 to 1.
+
+    Note:
+        The simulator has no navigation: there the car stands.
+    """
+    p = _running()
+    if not p.ended:
+        p.navigate(points, behaviors.clamp(speed, 0, 1))
+    else:
+        p.drive(0, 0)
+
+
 def instruction_follow(steps: Sequence[Sequence[float]], speed: float = 1) -> None:
     """
     Runs drive steps one after the other, then stands. The safety stop holds them.
@@ -515,6 +631,51 @@ def instruction_follow(steps: Sequence[Sequence[float]], speed: float = 1) -> No
     p.follows["steps"] = True
     step = queue[p.step] if p.step < len(queue) else (0.0, 0.0, 0.0)
     p.drive(step[1] * behaviors.clamp(speed, 0, 1), step[2])
+
+
+def manual_drive(
+    speed: float = 1,
+    forward: str = "left_stick_up",
+    backward: str = "left_stick_down",
+    left: str = "right_stick_left",
+    right: str = "right_stick_right",
+) -> None:
+    """
+    Drives by the controller. RB stays held, as in every other state.
+
+    Args:
+        speed: Share of the max speed, 0 to 1.
+        forward, backward, left, right: What moves the car that way:
+            "left_stick_up", "left_stick_down", "left_stick_left",
+            "left_stick_right", the same with "right_stick",
+            "left_trigger", "right_trigger", "A", "B", "X", "Y",
+            "left_stick_button" or "right_stick_button". A stick or trigger
+            moved halfway drives at half the speed; a button at the whole.
+
+    Example::
+
+        # The triggers for the speed, the left stick for the steering
+        modules.manual_drive(
+            forward="right_trigger", backward="left_trigger",
+            left="left_stick_left", right="left_stick_right",
+        )
+    """
+    p = _running()
+    ways = {"forward": forward, "backward": backward, "left": left, "right": right}
+    for way, control in ways.items():
+        if control not in behaviors.CONTROLS:
+            names = ", ".join(behaviors.CONTROLS)
+            raise ValueError(f'{way} is "{control}". Use one of {names}.')
+    c = p.rc.controller
+    held = {**_BUTTONS, "left_stick_button": "LJOY", "right_stick_button": "RJOY"}
+    hands = behaviors.Hands(
+        c.get_joystick(c.Joystick.LEFT),
+        c.get_joystick(c.Joystick.RIGHT),
+        c.get_trigger(c.Trigger.LEFT),
+        c.get_trigger(c.Trigger.RIGHT),
+        frozenset(name for name, key in held.items() if c.is_down(c.Button[key])),
+    )
+    p.drive(*behaviors.hand_drive(hands, {**ways, "speed": behaviors.clamp(speed, 0, 1)}))
 
 
 def stop() -> None:
@@ -668,8 +829,59 @@ def object_lost(
     return _lost("object", seconds, _OBJECT, given)
 
 
+def at_waypoint(
+    x: float,
+    y: float,
+    radius: float = 0.5,
+    heading: Optional[float] = None,
+    tolerance: float = 30,
+) -> bool:
+    """
+    Returns whether the car is at a point on the loaded map.
+
+    Args:
+        x, y: The point, in meters.
+        radius: How far from it counts, in meters.
+        heading: The heading the car must have, in degrees. None: any.
+        tolerance: How far off that heading counts, in degrees.
+    """
+    p = _running()
+    pose = (
+        p.rc.slam.get_pose_async() if p.rc.slam.is_localized() and p.on_map() else None
+    )
+    if pose is None or math.hypot(pose[0] - x, pose[1] - y) > radius:
+        return False
+    return heading is None or abs(math.remainder(pose[2] - heading, 360)) <= tolerance
+
+
+def waypoints_finished() -> bool:
+    """Returns whether waypoint_follow() reached its last point in this state."""
+    return _running().ended == "finished"
+
+
+def waypoint_unreachable() -> bool:
+    """Returns whether waypoint_follow() gave up on a point in this state."""
+    p = _running()
+    held = p.held_since is not None and p.seconds - p.held_since >= _NAV_HELD_SEC
+    return held or p.ended == "unreachable"
+
+
+def localization_lost(seconds: float = 3) -> bool:
+    """Returns whether the car has not known its place on the map for a time."""
+    p = _running()
+    if p.rc.slam.is_localized():
+        p.memory.pop("lost", None)
+        return False
+    return p.seconds - p.memory.setdefault("lost", p.seconds) >= seconds
+
+
+def localization_found() -> bool:
+    """Returns whether the car knows its place on the loaded map."""
+    return bool(_running().rc.slam.is_localized())
+
+
 def safety_stopped(distance: float = 0.8) -> bool:
-    """Returns whether something is within a distance (m) in the direction of travel."""
+    """Returns whether something is within a distance (m) of the bumper it drives toward."""
     return _running().closer(distance)
 
 
@@ -710,7 +922,7 @@ def turned(degrees: float = 90, direction: str = "either") -> bool:
 def button_pressed(button: str = "A") -> bool:
     """Returns whether A, B, X or Y was just pressed: True once for each press."""
     controller = _running().rc.controller
-    if button not in ("A", "B", "X", "Y"):
+    if button not in _BUTTONS:
         raise ValueError(f'button is "{button}". Use A, B, X or Y.')
     return bool(controller.was_pressed(controller.Button[button]))
 

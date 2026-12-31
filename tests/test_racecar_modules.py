@@ -134,7 +134,8 @@ class TestBehaviors:
         assert ways[-1] == ((0, 0), True) and not ways[40][1]
 
     def test_the_safety_stop_waits_and_holds_the_steps(self, car):
-        car.near(0.4)
+        modules.set_safety_stop(0.1)
+        car.near(0.3)
         steps = [[1, 0.5, 0]]
         run(car, 3, lambda: modules.instruction_follow(steps))
         assert car.sent == (0, 0)
@@ -146,13 +147,58 @@ class TestBehaviors:
         run(car, 0.2, lambda: modules.instruction_follow(steps))
         assert car.sent == (0.5, 0)
 
+    def test_a_faster_car_stops_earlier(self, car):
+        modules.set_safety_stop(0.1)
+        car.near(0.45)
+        drive = lambda: modules.instruction_follow([[9, 1, 0]])
+        run(car, 0.1, drive)
+        assert car.sent[0] == 1
+        car.mps = 1.0
+        run(car, 0.1, drive)
+        assert car.sent[0] == 0
+
+    def test_a_wall_beside_the_car_does_not_stop_it(self, car):
+        """A wall 0.15 m from the lidar on the right, up to the front bumper."""
+        modules.set_safety_stop(0.1)
+        angles = np.arange(1080) * 2 * np.pi / 1080
+        reach = 15 / np.maximum(np.sin(angles), 1e-6)
+        car.samples = np.where(
+            (reach * np.cos(angles) < 4.9) & (reach < 400), reach, 500
+        )
+        run(car, 0.1, lambda: modules.instruction_follow([[9, 1, 0]]))
+        assert car.sent[0] == 1
+
     def test_the_safety_stop_looks_where_the_car_drives(self, car):
+        modules.set_safety_stop(0.1)
         car.near(0.4)
         run(car, 0.2, lambda: modules.instruction_follow([[1, -0.5, 0]]))
         assert car.sent[0] == -0.5
         car.near(0.6, behind=True)
         run(car, 0.2, lambda: modules.instruction_follow([[1, -0.5, 0]]), modules.safety_stopped)
         assert car.sent[0] == 0
+
+
+class TestManualDrive:
+    def test_the_sticks_drive_the_car(self, car):
+        car.sticks = [(0, 0.5), (-0.4, 0)]
+        run(car, 0.1, lambda: modules.manual_drive(speed=0.8))
+        assert car.sent == pytest.approx((0.4, -0.4))
+
+    def test_other_controls(self, car):
+        drive = lambda: modules.manual_drive(
+            forward="right_trigger", backward="left_stick_button",
+            left="left_stick_left", right="left_stick_right",
+        )
+        car.triggers, car.sticks = [1, 0.5], [(0.7, 1), (1, 1)]
+        run(car, 0.1, drive)
+        assert car.sent == pytest.approx((0.5, 0.7))
+        car.triggers, car.held = [0, 0], {car.controller.Button.LJOY}
+        run(car, 0.1, drive)
+        assert car.sent[0] == -1
+
+    def test_a_wrong_control_is_named(self, car):
+        with pytest.raises(ValueError, match='left is "RB"'):
+            run(car, 0.1, lambda: modules.manual_drive(left="RB"))
 
 
 class TestQuestions:
@@ -226,6 +272,109 @@ class TestQuestions:
         assert stuck == pytest.approx(1, abs=0.04)
         car.mps = 0.5
         assert run(car, 2, modules.wall_follow, modules.car_stuck, state="c")[1] is False
+
+
+class TestMap:
+    POINTS = [[1, 0], [2, 0, 90], [3, 0, None, 0.5]]
+
+    def follow(self):
+        modules.waypoint_follow(self.POINTS, speed=0.8)
+
+    def test_waypoint_follow_drives_the_points_to_the_end(self, car):
+        run(car, 0.1, self.follow)
+        assert car.nav.asked == [(self.POINTS, 0.6)] and car.sent == (0, 0)
+        car.nav.number = 2
+        asked = run(
+            car,
+            0.1,
+            self.follow,
+            modules.waypoints_finished,
+            modules.waypoint_unreachable,
+        )
+        assert asked[1:] == [False, False]
+        car.nav.status = car.nav.ARRIVED
+        asked = run(
+            car,
+            1,
+            self.follow,
+            modules.waypoints_finished,
+            modules.waypoint_unreachable,
+        )
+        assert asked[1:] == [True, False] and len(car.nav.asked) == 1
+
+    def test_a_new_state_cancels_it(self, car):
+        run(car, 0.1, self.follow)
+        run(car, 0.1, modules.stop, modules.waypoints_finished, state="b")
+        assert car.nav.asked[1:] == ["cancel"]
+        run(car, 0.1, self.follow)
+        assert car.nav.asked[2:] == [(self.POINTS, 0.6)]
+        modules.restart()
+        assert car.nav.asked[-1] == "cancel"
+
+    @pytest.mark.parametrize("status", ["failed", "stalled", "canceled"])
+    def test_unreachable(self, car, status):
+        run(car, 0.1, self.follow)
+        car.nav.status = status
+        assert run(car, 0.5, self.follow, modules.waypoint_unreachable)[1] is True
+        assert len(car.nav.asked) == 1
+
+    def test_it_tries_again_while_refused_and_stands_on_another_map(self, car, capsys):
+        car.nav.free = False
+        run(car, 2, self.follow)
+        assert 3 <= len(car.nav.asked) <= 5
+        car.nav.free, car.nav.asked = True, []
+        modules.set_map("lunt")
+        run(car, 2, self.follow)
+        assert (
+            car.nav.asked == [] and capsys.readouterr().out == ">> Load the map lunt.\n"
+        )
+        car.map = "lunt"
+        run(car, 0.6, self.follow)
+        assert len(car.nav.asked) == 1
+
+    def test_the_safety_stop_holds_it_and_it_goes_on_at_the_same_point(self, car):
+        modules.set_safety_stop(0.1)
+        run(car, 0.1, self.follow)
+        car.nav.number, car.mps = 1, 0.6
+        car.near(0.35)
+        run(car, 0.05, self.follow)
+        assert car.nav.asked[1:] == ["cancel"]
+        car.mps = 0.0
+        run(car, 0.9, self.follow)
+        assert len(car.nav.asked) == 2
+        run(car, 0.2, self.follow)
+        assert car.nav.asked[2] == (self.POINTS[1:], 0.6)
+
+    def test_held_for_long_is_unreachable(self, car):
+        modules.set_safety_stop(0.1)
+        car.near(0.1)
+
+        def follow():
+            self.follow()
+            car.mps = 0.6 if car.nav.is_active() else 0.0
+
+        seconds = first_true(car, modules.waypoint_unreachable, follow, limit=20)
+        assert 14.5 < seconds < 16
+
+    def test_at_waypoint(self, car):
+        car.place = (1.3, 2.0, 80.0)
+        for want, given in (
+            (True, {}),
+            (False, {"radius": 0.2}),
+            (True, {"heading": 100}),
+            (False, {"heading": 200}),
+            (True, {"heading": 440, "tolerance": 5}),
+        ):
+            assert run(car, 0.1, lambda: modules.at_waypoint(1, 2, **given)) == [want]
+        car.localized = False
+        assert run(car, 0.1, lambda: modules.at_waypoint(1, 2)) == [False]
+
+    def test_localization(self, car):
+        both = modules.localization_found, lambda: modules.localization_lost(1)
+        assert run(car, 2, *both) == [True, False]
+        car.localized = False
+        assert run(car, 0.9, *both) == [False, False]
+        assert run(car, 0.3, *both) == [False, True]
 
 
 def test_the_program_of_the_docstring_runs(car, monkeypatch):

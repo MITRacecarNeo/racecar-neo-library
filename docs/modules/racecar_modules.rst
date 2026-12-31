@@ -10,8 +10,8 @@ The behaviors and transitions of the car's Modules app
 Code button writes programs that use them, and you can write one yourself.
 
 A behavior drives: ``line_follow``, ``wall_follow``, ``marker_follow``,
-``car_follow``, ``instruction_follow`` and ``stop``. Call one in each
-``update()``. A question ends a state: ``marker_seen``, ``line_lost``,
+``car_follow``, ``waypoint_follow``, ``instruction_follow``, ``manual_drive``
+and ``stop``. Call one in each ``update()``. A question ends a state: ``marker_seen``, ``line_lost``,
 ``path_clear``, ``distance_driven`` and the others return True or False.
 
 .. code-block:: python
@@ -51,12 +51,20 @@ A behavior drives: ``line_follow``, ``wall_follow``, ``marker_follow``,
 
 - ``begin`` comes first in ``update()``. It notices a new state by its name.
   Where a state goes back to itself, call ``restart``.
-- The car waits for anything closer than 0.5 m in its path. Change this with
-  ``set_safety_stop``.
+- ``waypoint_follow`` and ``at_waypoint`` use the map loaded on the car. Name it
+  once in ``start()`` with ``set_map``; with another map the car stands.
+  ``waypoint_follow`` ends with ``waypoints_finished`` or
+  ``waypoint_unreachable``: ask for both.
+- When RB is released for 15 seconds, ``waypoint_follow`` gives up and
+  ``waypoint_unreachable`` is True.
+- The car does not stop for what is in its path. ``set_safety_stop`` makes it
+  wait and leave a gap.
 - A sensor that stops sending is not noticed: the last picture or scan stays in
   use.
 - Markers are 5x5 on the car and 6x6 in the simulator. The simulator has no
-  object detections.
+  object detections and no navigation: there ``waypoint_follow`` stands still.
+- ``distance_driven`` and ``car_stuck`` read the wheel encoder: wheels that spin
+  on the spot count as driving.
 
 .. automodule:: racecar_modules
    :members:

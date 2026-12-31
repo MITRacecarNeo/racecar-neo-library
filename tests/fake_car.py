@@ -7,9 +7,40 @@ import cv2 as cv
 import numpy as np
 
 from controller import Controller
+from nav import Nav
 from vision import Detection
 
 FRAME = 1 / 60
+
+
+class FakeNav(Nav):
+    """rc.nav whose status the test sets; it keeps what was asked."""
+
+    def __init__(self):
+        self.status, self.number, self.asked, self.free = Nav.IDLE, 0, [], True
+
+    def follow(self, points, speed=None):
+        self.asked.append((points, speed))
+        if self.free:
+            self.status, self.number = Nav.NAVIGATING, 0
+        return self.free
+
+    def cancel(self):
+        self.asked.append("cancel")
+        self.status = Nav.CANCELED
+
+    def get_status(self):
+        return self.status
+
+    def is_active(self):
+        return self.status in (Nav.NAVIGATING, Nav.WAITING, Nav.LOST, Nav.PAUSED)
+
+    def get_waypoint(self):
+        return self.number
+
+    go_to = move = run_mission = get_missions = get_distance_left = get_path = wait = (
+        None
+    )
 
 
 def marker(marker_id, side, kind=cv.aruco.DICT_5X5_250):
@@ -29,9 +60,19 @@ class Car:
         self.mps = 0.0
         self.yaw_rate = 0.0
         self.pressed = set()
+        self.held = set()
+        self.sticks = [(0, 0), (0, 0)]
+        self.triggers = [0, 0]
         self.sent = None
         self.max_speed = 0.25
         self.pictures = 0
+        self.nav = FakeNav()
+        self.place, self.localized, self.map = (0.0, 0.0, 0.0), True, "hall"
+        self.slam = SimpleNamespace(
+            is_localized=lambda: self.localized,
+            get_pose_async=lambda: self.place,
+            get_map_name=lambda: self.map,
+        )
         self.camera = SimpleNamespace(get_color_image_no_copy=self._picture)
         self.lidar = SimpleNamespace(get_samples=lambda: self.samples)
         self.vision = SimpleNamespace(get_detections=lambda: self.detections)
@@ -40,7 +81,13 @@ class Car:
             get_angular_velocity=lambda: np.array([0, 0, self.yaw_rate]),
         )
         self.controller = SimpleNamespace(
-            Button=Controller.Button, was_pressed=lambda button: button in self.pressed
+            Button=Controller.Button,
+            Joystick=Controller.Joystick,
+            Trigger=Controller.Trigger,
+            was_pressed=lambda button: button in self.pressed,
+            is_down=lambda button: button in self.held,
+            get_joystick=lambda stick: self.sticks[stick],
+            get_trigger=lambda trigger: self.triggers[trigger],
         )
         self.drive = SimpleNamespace(
             set_speed_angle=self._drive,

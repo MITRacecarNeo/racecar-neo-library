@@ -12,7 +12,7 @@ navigator (Nav2), as `racecar nav` and the Planner (port 8090) do.
 """
 
 import abc
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 
 class Nav(abc.ABC):
@@ -78,6 +78,37 @@ class Nav(abc.ABC):
 
         Returns:
             True when the goal started, else False (see go_to).
+        """
+        pass
+
+    @abc.abstractmethod
+    def follow(
+        self, points: Sequence[Sequence[Optional[float]]], speed: Optional[float] = None
+    ) -> bool:
+        """
+        Drives through a list of points on the loaded map.
+
+        Args:
+            points: One [x, y], [x, y, heading] or [x, y, heading, radius] per
+                point. A point counts as reached within its radius in meters
+                (0.25 to 3, 0.25 when left out) and, when a heading is given,
+                facing it. A heading of None is any.
+            speed: The speed in m/s, 0.5 to 1. None: the fastest.
+
+        Returns:
+            True when the drive started, else False (see go_to).
+
+        Example::
+
+            rc.nav.follow([[2, 1], [4, 1, 90], [4, 3, None, 0.5]], speed=0.6)
+        """
+        pass
+
+    @abc.abstractmethod
+    def get_waypoint(self) -> int:
+        """
+        Returns the number of the point the car drives to, 0 for the first.
+        After the drive it is the last point the car drove to.
         """
         pass
 

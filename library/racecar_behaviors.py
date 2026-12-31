@@ -10,6 +10,10 @@ steering angle and a throttle:
     WallFollower    look(scan)              between walls, or to the open heading
     TargetFollower  see(target), drive()    a marker or a detected object
 
+stopping_room() is the space the safety stop of Modules needs to halt the car.
+Hands is what the controller's sticks, triggers and buttons do now, and
+hand_drive() turns it into a throttle and a steering angle.
+
 `p` is the behavior's settings, with the names used in the dashboards' yaml
 files; clean_line, clean_wall and clean_target put them into range. `steer` is
 -1 to 1, positive to the car's right. `speed` is 0 to 1.
@@ -28,6 +32,99 @@ import numpy as np
 
 def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, float(value)))
+
+
+# -- the safety stop --
+
+# (throttle, speed in m/s, meters to a stand) forward and in reverse, measured
+# on the reference car (config/calibration_stock.yaml in the driver).
+STOPS = ((0.25, 0.625, 0.122), (0.5, 0.756, 0.172), (0.75, 0.906, 0.266), (1.0, 1.053, 0.319))
+REVERSE_STOPS = ((0.25, 0.705, 0.227), (0.5, 0.906, 0.304), (1.0, 1.194, 0.431))
+SLOWEST_MPS = 0.5  # the car holds no lower speed
+SCAN_SEC = 0.14  # between two scans of the car's lidar
+
+
+def room_at(mps: float, reverse: bool = False) -> float:
+    """
+    Return the meters the car drives on when it is stopped now, at a speed.
+
+    Until the scan that shows an object arrives, it drives on for up to SCAN_SEC.
+    """
+    rows, v = REVERSE_STOPS if reverse else STOPS, abs(mps)
+    speeds, rooms = [r[1] for r in rows], [r[2] for r in rows]
+    beyond = max(1.0, v / speeds[-1]) ** 2
+    return float(np.interp(v, (0.0, *speeds), (0.0, *rooms))) * beyond + v * SCAN_SEC
+
+
+def stopping_room(throttle: float, mps: float) -> float:
+    """
+    Return the meters the car drives on when it is stopped now.
+
+    It counts the faster of the speed the throttle leads to and the measured
+    one, so the car starts only where it could also stop.
+    """
+    if throttle == 0:
+        return 0.0
+    rows = REVERSE_STOPS if throttle < 0 else STOPS
+    throttles, speeds = [r[0] for r in rows], [r[1] for r in rows]
+    aim = float(np.interp(abs(throttle), (0.0, *throttles), (SLOWEST_MPS, *speeds)))
+    return room_at(max(aim, abs(mps)), throttle < 0)
+
+
+# -- the controller --
+
+# What can drive the car by hand. LB and RB choose who drives, so they are not here.
+CONTROLS = {
+    'left_stick_up': 'Left Stick Up',
+    'left_stick_down': 'Left Stick Down',
+    'left_stick_left': 'Left Stick Left',
+    'left_stick_right': 'Left Stick Right',
+    'right_stick_up': 'Right Stick Up',
+    'right_stick_down': 'Right Stick Down',
+    'right_stick_left': 'Right Stick Left',
+    'right_stick_right': 'Right Stick Right',
+    'left_trigger': 'Left Trigger',
+    'right_trigger': 'Right Trigger',
+    'A': 'A Button',
+    'B': 'B Button',
+    'X': 'X Button',
+    'Y': 'Y Button',
+    'left_stick_button': 'Left Stick Button',
+    'right_stick_button': 'Right Stick Button',
+}
+DIRECTIONS = {
+    'forward': 'left_stick_up',
+    'backward': 'left_stick_down',
+    'left': 'right_stick_left',
+    'right': 'right_stick_right',
+}
+
+
+@dataclass(frozen=True)
+class Hands:
+    """A stick is (x, y), -1 to 1, positive to the right and up; a trigger is 0 to 1."""
+
+    left_stick: tuple[float, float] = (0.0, 0.0)
+    right_stick: tuple[float, float] = (0.0, 0.0)
+    left_trigger: float = 0.0
+    right_trigger: float = 0.0
+    down: frozenset[str] = frozenset()  # the buttons held, named as in CONTROLS
+
+    def of(self, control: str) -> float:
+        """Return how far a control is moved, 0 to 1."""
+        side, _, way = control.partition('_stick_')
+        if way in ('up', 'down', 'left', 'right'):
+            x, y = self.left_stick if side == 'left' else self.right_stick
+            return clamp({'up': y, 'down': -y, 'left': -x, 'right': x}[way], 0, 1)
+        if control in ('left_trigger', 'right_trigger'):
+            return clamp(getattr(self, control), 0, 1)
+        return float(control in self.down)
+
+
+def hand_drive(hands: Hands, p: dict[str, Any]) -> tuple[float, float]:
+    """Return (speed, steer) by the control `p` names for each of the DIRECTIONS."""
+    ahead = hands.of(p['forward']) - hands.of(p['backward'])
+    return ahead * p['speed'], hands.of(p['right']) - hands.of(p['left'])
 
 
 # -- line --

@@ -11,7 +11,7 @@ simulator. RacecarSim has no navigator, so every call reports "off"; the first
 call prints a warning.
 """
 
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import racecar_utils as rc_utils
 from nav import Nav
@@ -33,6 +33,16 @@ class NavSim(Nav):
     def move(self, distance: float) -> bool:
         self.__warn()
         return False
+
+    def follow(
+        self, points: Sequence[Sequence[Optional[float]]], speed: Optional[float] = None
+    ) -> bool:
+        self.__warn()
+        return False
+
+    def get_waypoint(self) -> int:
+        self.__warn()
+        return 0
 
     def run_mission(self, name: str) -> bool:
         self.__warn()
