@@ -16,7 +16,8 @@ def marker_image(marker_id=7, border_bgr=(255, 0, 0)):
     image = np.full((400, 400, 3), 255, np.uint8)
     cv.rectangle(image, (110, 110), (289, 289), border_bgr, 20)
     dictionary = cv.aruco.getPredefinedDictionary(cv.aruco.DICT_6X6_250)
-    pattern = cv.aruco.generateImageMarker(dictionary, marker_id, 120)
+    draw = getattr(cv.aruco, "generateImageMarker", None) or cv.aruco.drawMarker
+    pattern = draw(dictionary, marker_id, 120)
     image[140:260, 140:260] = cv.cvtColor(pattern, cv.COLOR_GRAY2BGR)
     return image
 
