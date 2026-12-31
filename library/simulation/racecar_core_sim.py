@@ -6,12 +6,13 @@ Summer 2020
 Manages communication with RacecarSim.
 """
 
+import signal
 import struct
 import socket
 import sys
 import select
+import threading
 from enum import IntEnum
-from signal import signal, SIGINT
 from typing import Callable, Optional
 
 import camera_sim
@@ -221,10 +222,12 @@ class RacecarSim(Racecar):
 
         self.__socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.__in_call: bool = False
+        self.__exit_sent: bool = False
 
-        signal(SIGINT, self.__handle_sigint)
+        signal.signal(signal.SIGINT, self.__handle_exit_signal)
 
     def go(self) -> None:
+        self.__handle_termination()
         print(">> Python script loaded, awaiting connection from RacecarSim.")
 
         # Repeatedly try to connect to RacecarSim (async) until we receive a response
@@ -271,6 +274,7 @@ class RacecarSim(Racecar):
                     self.led._LedSim__flush()
                     self.__in_call = False
                 except SystemExit:
+                    self.__send_exit()
                     raise
                 except:
                     self.__send_error(self.Error.python_exception)
@@ -281,6 +285,7 @@ class RacecarSim(Racecar):
                     self.__handle_update()
                     self.__in_call = False
                 except SystemExit:
+                    self.__send_exit()
                     raise
                 except:
                     self.__send_error(self.Error.python_exception)
@@ -339,19 +344,42 @@ class RacecarSim(Racecar):
         self.lidar._LidarSim__update()
         self.led._LedSim__flush()
 
-    def __handle_sigint(self, signal_received: int, frame) -> None:
-        # Send exit command to sync port if we are in the middle of servicing a start
-        # or update call; otherwise send it to the async port
-        is_async = not self.__in_call
-        label = "async" if is_async else "sync"
+    def __handle_termination(self) -> None:
+        """
+        Ends the program as CTRL-C does when it is stopped with SIGTERM (an IDE stop
+        button, the timeout command) or SIGHUP (a closed terminal). Called from go, so a
+        notebook keeps its own handling. A signal the program handles, or that is ignored
+        (nohup), is left alone.
+        """
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)  # Windows has no SIGHUP
+            if number is not None and signal.getsignal(number) == signal.SIG_DFL:
+                signal.signal(number, self.__handle_exit_signal)
 
-        rc_utils.print_warning(
-            f">> CTRL-C (SIGINT) detected. Sending exit command to Unity ({label})..."
-        )
-        self.__send_header(self.Header.python_exit, is_async)
+    def __send_exit(self) -> None:
+        """
+        Tells RacecarSim once that the program ends. Without this message the simulator
+        waits 5 seconds for a reply and then reports a timeout.
+        """
+        if self.__exit_sent:
+            return
+        self.__exit_sent = True
+        # RacecarSim reads the sync port while it waits for a start or update call to
+        # finish, and the async port at any other time
+        self.__send_header(self.Header.python_exit, not self.__in_call)
 
-        print(">> Closing script...")
-        exit(0)
+    def __handle_exit_signal(self, signal_received: int, frame) -> None:
+        self.__send_exit()
+        name = signal.Signals(signal_received).name
+        label = "CTRL-C (SIGINT)" if signal_received == signal.SIGINT else name
+        try:
+            rc_utils.print_warning(f">> {label} detected. Exit command sent to Unity.")
+            print(">> Closing script...")
+        except OSError:
+            pass  # the terminal is closed
+        sys.exit(0)
 
     def __handle_error(self, error: Error):
         text = ">> Error: "
