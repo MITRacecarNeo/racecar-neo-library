@@ -103,6 +103,14 @@ class Led(abc.ABC):
         """
         pass
 
+    def _show_once(self, colors: List[Color]) -> None:
+        """Shows a frame of a pattern that sends the next one right away."""
+        self.set_pixels(colors)
+
+    def _release(self) -> None:
+        """Ends a pattern; the strip shows what it shows without a program."""
+        self.clear()
+
     @abc.abstractmethod
     def get_pixels(self) -> List[Color]:
         """

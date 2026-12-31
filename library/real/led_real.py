@@ -85,5 +85,13 @@ class LedReal(Led):
         self.__pixels = [(0, 0, 0)] * self.__NUM_PIXELS
         self.__publish()
 
+    def _show_once(self, colors: List[Color]) -> None:
+        # Without the keepalive: the strip is free 0.5 s after the last frame.
+        self.set_pixels(colors)
+        self.__active = False
+
+    def _release(self) -> None:
+        self.__active = False
+
     def get_pixels(self) -> List[Color]:
         return list(self.__pixels)

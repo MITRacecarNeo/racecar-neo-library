@@ -84,3 +84,17 @@ class Drive(abc.ABC):
             rc.drive.set_max_speed(0.5)
         """
         pass
+
+    @abc.abstractmethod
+    def get_max_speed(self) -> float:
+        """
+        Returns the maximum speed, from 0.0 to 1.0.
+
+        This is the value the program last set with set_max_speed, or 0.25.
+
+        Example::
+
+            # Raise the max speed by 0.1
+            rc.drive.set_max_speed(min(rc.drive.get_max_speed() + 0.1, 1.0))
+        """
+        pass

@@ -17,7 +17,7 @@ import math
 import os
 import threading
 import time
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from nav import Nav
 import racecar_utils as rc_utils
@@ -66,6 +66,7 @@ class NavReal(Nav):
         self.__active = False  # this program's goal holds the driving
         self.__sending = False
         self.__ending = ""
+        self.__waypoint = 0
         self.__said = ""
         self.__path: List[Tuple[float, float]] = []
 
@@ -107,6 +108,8 @@ class NavReal(Nav):
                 return
             view = self.__link.view()
             mine = self.__link.alive and view["owner"] == self.__owner
+            if mine:
+                self.__waypoint = view["index"]
             if mine and view["state"] in ("running", "dwelling", "relocalizing", "paused"):
                 self.__link.notify("alive", owner=self.__owner)
                 return
@@ -153,6 +156,7 @@ class NavReal(Nav):
                 self.__say(message)
                 return False
             self.__active, self.__ending, self.__said, self.__path = True, "", "", []
+            self.__waypoint = 0
             return True
 
     def __goal(self, x: float, y: float, heading: Optional[float]):
@@ -178,6 +182,29 @@ class NavReal(Nav):
         x, y, heading = pose
         rad = math.radians(heading)
         return self.go_to(x + distance * math.cos(rad), y + distance * math.sin(rad), heading)
+
+    def follow(
+        self, points: Sequence[Sequence[Optional[float]]], speed: Optional[float] = None
+    ) -> bool:
+        if not self.__start():
+            return False
+        try:
+            waypoints = []
+            for point in points:
+                x, y, heading, radius = (list(point) + [None, None])[:4]
+                waypoint = {"x": x, "y": y, "heading_deg": heading, "speed_mps": speed}
+                if radius is not None:
+                    waypoint["radius_m"] = radius
+                waypoints.append(waypoint)
+            mission = self.__missions.parse({"waypoints": waypoints})
+        except (TypeError, ValueError) as exc:
+            self.__say(f"Not a list of points: {exc}")
+            return False
+        return self.__send(mission)
+
+    def get_waypoint(self) -> int:
+        self.get_status()  # notices the end of a drive
+        return self.__waypoint
 
     def run_mission(self, name: str) -> bool:
         if not self.__start():
@@ -223,6 +250,8 @@ class NavReal(Nav):
             if not self.__active:
                 return self.__ending or Nav.IDLE
             view = self.__link.view()
+            if view["owner"] == self.__owner:
+                self.__waypoint = view["index"]
             if view["state"] == "paused" and view["reason"] in ("failed", "stalled"):
                 return view["reason"]  # for a moment, before the navigator ends it
             word = STATUS.get(view["state"], Nav.IDLE) if view["owner"] == self.__owner else Nav.CANCELED

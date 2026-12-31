@@ -6,6 +6,7 @@ from drive import Drive
 class DriveSim(Drive):
     def __init__(self, racecar) -> None:
         self.__racecar = racecar
+        self.__max_speed = 0.25
 
     def set_speed_angle(self, speed: float, angle: float) -> None:
         assert (
@@ -31,3 +32,7 @@ class DriveSim(Drive):
                 "Bf", self.__racecar.Header.drive_set_max_speed.value, max_speed,
             )
         )
+        self.__max_speed = max_speed
+
+    def get_max_speed(self) -> float:
+        return self.__max_speed
